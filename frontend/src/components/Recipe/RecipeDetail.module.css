@@ -28,6 +28,7 @@
 
 .description {
   margin: 0;
+  word-break: break-word;
   color: var(--color-text-muted);
   font-size: var(--text-base);
 }
@@ -96,7 +97,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2) 0;
   border-top: 1px solid var(--color-border);
 }
 
@@ -104,29 +104,47 @@
   border-top: none;
 }
 
+/* The whole line is the target for crossing an ingredient off. */
+.ingredient {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  background: none;
+  border: none;
+  text-align: left;
+}
+
 .ingredientQty {
   flex: none;
-  min-width: 64px;
+  width: 72px;
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+  word-break: break-word;
 }
 
-.ingredientName {
-  flex: none;
+.ingredientText {
+  flex: 1;
   min-width: 0;
-  color: var(--color-text);
+  display: flex;
+  flex-direction: column;
+  word-break: break-word;
 }
 
 .ingredientNote {
-  flex: 1;
-  min-width: 0;
-  font-weight: var(--font-weight-semibold);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.crossedOff .ingredientQty,
+.crossedOff .ingredientName,
+.crossedOff .ingredientNote {
+  color: var(--color-text-disabled);
+  text-decoration: line-through;
 }
 
 .addButton {
@@ -134,8 +152,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 36px;
+  padding: 0;
   background: transparent;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -151,8 +170,22 @@
   cursor: default;
 }
 
+.added,
+.added:hover {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.planDates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .stepsText {
   white-space: pre-wrap;
+  word-break: break-word;
   color: var(--color-text);
 }
 

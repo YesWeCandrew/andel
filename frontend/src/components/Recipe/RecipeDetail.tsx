@@ -1,19 +1,33 @@
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Cart, EditPencil, Minus, Plus } from 'iconoir-react'
+import { Calendar, Cart, Check, EditPencil, Minus, Plus } from 'iconoir-react'
 import { useRecipe } from '../../hooks/useRecipe'
 import { useUnits } from '../../hooks/useUnits'
 import { usePageTitle } from '../../hooks/usePageTitle'
 import { useGoBack } from '../../hooks/useGoBack'
 import { recipeApi, scaleQuantity } from '../../api/recipe'
 import type { CreateRecipeInput } from '../../api/recipe'
+import { mealPlanApi } from '../../api/mealplan'
+import { useAsyncList } from '../../hooks/useAsyncList'
+import { formatDayLabel, formatShortDate, toISODate } from '../../lib/date'
 import { formatQuantity } from '../../lib/format'
 import { getErrorMessage } from '../../lib/errors'
 import { RecipeForm } from './RecipeForm'
 import { FormOverlay } from '../shared/FormOverlay'
 import { BackButton } from '../shared/BackButton'
+import { DayPicker } from '../shared/DayPicker'
+import { Toast } from '../shared/Toast'
 import { WidgetHeader } from '../shared/WidgetHeader'
 import styles from './RecipeDetail.module.css'
+
+/** How long an ingredient's button shows a tick after it's added to the shopping list. */
+const ADDED_MS = 2000
+
+function toggled(set: Set<number>, id: number): Set<number> {
+  const next = new Set(set)
+  if (!next.delete(id)) next.add(id)
+  return next
+}
 
 export function RecipeDetail() {
   const { id } = useParams<{ id: string }>()
@@ -32,6 +46,21 @@ export function RecipeDetail() {
   const [addingIds, setAddingIds] = useState<Set<number>>(new Set())
   const [addingAll, setAddingAll] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+
+  const [addedIds, setAddedIds] = useState<Set<number>>(new Set())
+  const [toast, setToast] = useState<string | null>(null)
+  const clearToast = useCallback(() => setToast(null), [])
+
+  // Ingredients ticked off while getting everything out to cook. Deliberately
+  // not saved anywhere, so it's a clean list the next time the page is opened.
+  const [crossedOffIds, setCrossedOffIds] = useState<Set<number>>(new Set())
+
+  const todayIso = useMemo(() => toISODate(new Date()), [])
+  const fetchPlanDates = useCallback(() => mealPlanApi.datesForRecipe(recipeId, todayIso), [recipeId, todayIso])
+  const { data: planDates, refresh: refreshPlanDates } = useAsyncList(fetchPlanDates, 'Failed to load meal plan')
+  const [planning, setPlanning] = useState(false)
+  const [planSubmitting, setPlanSubmitting] = useState(false)
+  const [planError, setPlanError] = useState<string | null>(null)
 
   const [formSubmitting, setFormSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -74,7 +103,29 @@ export function RecipeDetail() {
     }
   }
 
-  if (loading) {
+  function closePlanner() {
+    setPlanning(false)
+    setPlanError(null)
+  }
+
+  async function handlePlan(date: string) {
+    setPlanSubmitting(true)
+    setPlanError(null)
+    try {
+      await mealPlanApi.create({ date, recipe_id: recipeId })
+      closePlanner()
+      const day = formatDayLabel(date, todayIso)
+      setToast(`Planned for ${day === 'Today' || day === 'Tomorrow' ? day.toLowerCase() : day}`)
+      await refreshPlanDates()
+    } catch (err) {
+      setPlanError(getErrorMessage(err, 'Something went wrong, please try again'))
+    } finally {
+      setPlanSubmitting(false)
+    }
+  }
+
+  // Only on first load: refreshing after an edit shouldn't blank the page.
+  if (loading && !recipe) {
     return (
       <div className={styles.detail}>
         <div className={styles.header}>
@@ -108,6 +159,14 @@ export function RecipeDetail() {
     setAddingIds((prev) => new Set(prev).add(ingredientId))
     try {
       await recipeApi.addIngredientToList(recipeId, ingredientId, quantity)
+      setAddedIds((prev) => new Set(prev).add(ingredientId))
+      setTimeout(() => {
+        setAddedIds((prev) => {
+          const next = new Set(prev)
+          next.delete(ingredientId)
+          return next
+        })
+      }, ADDED_MS)
     } catch (err) {
       setActionError(getErrorMessage(err, 'Failed to add to shopping list'))
     } finally {
@@ -129,6 +188,8 @@ export function RecipeDetail() {
         quantity: scaleQuantity(ingredient.quantity, recipe.servings, servings),
       }))
       await recipeApi.addAllToList(recipeId, payload)
+      const count = payload.length
+      setToast(`Added ${count} ingredient${count === 1 ? '' : 's'} to the shopping list`)
     } catch (err) {
       setActionError(getErrorMessage(err, 'Failed to add to shopping list'))
     } finally {
@@ -163,12 +224,26 @@ export function RecipeDetail() {
           <EditPencil width={14} height={14} strokeWidth={2.2} />
           Edit
         </button>
+        <button type="button" className="button button-secondary" onClick={() => setPlanning(true)}>
+          <Calendar width={14} height={14} strokeWidth={2.2} />
+          Plan this
+        </button>
       </WidgetHeader>
 
       {recipe.photo_path && <img src={recipe.photo_path} alt="" className={styles.photo} />}
 
       {actionError && <p className={styles.error}>{actionError}</p>}
 
+      {planDates && (planDates.last_cooked || planDates.next_planned) && (
+        <p className={styles.planDates}>
+          {planDates.last_cooked && (
+            <span className="tag">Last cooked {formatShortDate(planDates.last_cooked, todayIso)}</span>
+          )}
+          {planDates.next_planned && (
+            <span className="tag tag-outline">Planned for {formatShortDate(planDates.next_planned, todayIso)}</span>
+          )}
+        </p>
+      )}
 
       {recipe.description && <p className={styles.description}>{recipe.description}</p>}
 
@@ -206,20 +281,37 @@ export function RecipeDetail() {
             <ul className={styles.ingredientList}>
               {recipe.ingredients.map((ingredient) => {
                 const quantity = scaleQuantity(ingredient.quantity, recipe.servings, servings)
+                const crossedOff = crossedOffIds.has(ingredient.id)
+                const added = addedIds.has(ingredient.id)
                 return (
                   <li key={ingredient.id} className={styles.ingredientRow}>
-                    <span className={styles.ingredientQty}>{formatQuantity(quantity, ingredient.unit)}</span>
-                    <span className={styles.ingredientName}>{ingredient.product}</span>
-                    <span className={styles.ingredientNote}>{ingredient.note}</span>
                     <button
                       type="button"
-                      className={styles.addButton}
+                      className={`${styles.ingredient} ${crossedOff ? styles.crossedOff : ''}`}
+                      onClick={() => setCrossedOffIds((prev) => toggled(prev, ingredient.id))}
+                      aria-pressed={crossedOff}
+                    >
+                      <span className={styles.ingredientQty}>{formatQuantity(quantity, ingredient.unit)}</span>
+                      <span className={styles.ingredientText}>
+                        <span className={styles.ingredientName}>{ingredient.product}</span>
+                        {ingredient.note && <span className={styles.ingredientNote}>{ingredient.note}</span>}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.addButton} ${added ? styles.added : ''}`}
                       disabled={addingIds.has(ingredient.id)}
                       onClick={() => handleAddOne(ingredient.id, quantity)}
-                      aria-label={`Add ${ingredient.product} to shopping list`}
-                      title="Add to shopping list"
+                      aria-label={
+                        added ? `Added ${ingredient.product} to shopping list` : `Add ${ingredient.product} to shopping list`
+                      }
+                      title={added ? 'Added' : 'Add to shopping list'}
                     >
-                      <Cart width={16} height={16} strokeWidth={2} />
+                      {added ? (
+                        <Check width={18} height={18} strokeWidth={2.4} />
+                      ) : (
+                        <Cart width={16} height={16} strokeWidth={2} />
+                      )}
                     </button>
                   </li>
                 )
@@ -237,6 +329,18 @@ export function RecipeDetail() {
           )}
         </section>
       </div>
+
+      {planning && (
+        <DayPicker
+          title={`Plan ${recipe.name}`}
+          onPick={handlePlan}
+          onClose={closePlanner}
+          submitting={planSubmitting}
+          error={planError}
+        />
+      )}
+
+      <Toast message={toast} onDone={clearToast} />
 
       {editFormOpen && (
         <FormOverlay onClose={closeForm} maxWidth={720} align="top">

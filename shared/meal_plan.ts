@@ -21,3 +21,9 @@ export interface ReorderMealPlanInput {
   date: string
   entryIds: number[]
 }
+
+/** When a recipe was last on the meal plan before today, and when it next is (today included). */
+export interface RecipePlanDates {
+  last_cooked: string | null
+  next_planned: string | null
+}

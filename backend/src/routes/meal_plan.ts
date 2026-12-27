@@ -1,10 +1,10 @@
 // src/routes/meal_plan.ts
 import type { FastifyInstance } from 'fastify'
-import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, lt, lte, max, min } from 'drizzle-orm'
 import { db } from '../db.ts'
 import { meal_plan_entry, recipe } from '../schema.ts'
 import { findOrNotFound } from '../lib/notFound.ts'
-import type { CreateMealPlanEntryInput, ReorderMealPlanInput } from '../../../shared/meal_plan.ts'
+import type { CreateMealPlanEntryInput, RecipePlanDates, ReorderMealPlanInput } from '../../../shared/meal_plan.ts'
 
 function mealPlanQuery() {
   return db.select({
@@ -46,6 +46,25 @@ export async function mealPlanRoutes(app: FastifyInstance) {
       .orderBy(asc(meal_plan_entry.date), asc(meal_plan_entry.sort_order))
 
     return rows.map(toEntry)
+  })
+
+  // GET /meal_plan/recipe/:id?today=YYYY-MM-DD — when a recipe was last on the
+  // plan and when it next is. "Today" comes from the caller because the
+  // server's clock is in UTC, not the user's timezone.
+  app.get('/meal_plan/recipe/:id', async (request, reply): Promise<RecipePlanDates | { error: string }> => {
+    const { id } = request.params as { id: string }
+    const { today } = request.query as { today?: string }
+    if (!today || !/^\d{4}-\d{2}-\d{2}$/.test(today)) {
+      reply.code(400)
+      return { error: 'today query parameter is required as YYYY-MM-DD' }
+    }
+
+    const forRecipe = eq(meal_plan_entry.recipe_id, Number(id))
+    const [past] = await db.select({ date: max(meal_plan_entry.date) }).from(meal_plan_entry)
+      .where(and(forRecipe, lt(meal_plan_entry.date, today)))
+    const [upcoming] = await db.select({ date: min(meal_plan_entry.date) }).from(meal_plan_entry)
+      .where(and(forRecipe, gte(meal_plan_entry.date, today)))
+    return { last_cooked: past?.date ?? null, next_planned: upcoming?.date ?? null }
   })
 
   // POST /meal_plan — add a recipe or a free-text note to a day. Exactly one
