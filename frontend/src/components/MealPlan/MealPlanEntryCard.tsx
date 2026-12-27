@@ -1,6 +1,8 @@
+import { useCallback } from 'react'
+import type { SyntheticEvent } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { PizzaSlice, Xmark } from 'iconoir-react'
+import { CalendarArrowUp, PizzaSlice, Xmark } from 'iconoir-react'
 import type { MealPlanEntry } from '../../api/mealplan'
 import styles from './MealPlanEntryCard.module.css'
 
@@ -8,10 +10,27 @@ interface MealPlanEntryCardProps {
   entry: MealPlanEntry
   onOpen: (recipeId: number) => void
   onRemove: (id: number) => void
+  /** Opens the day picker — the alternative to dragging. */
+  onMove: (entry: MealPlanEntry) => void
 }
 
-export function MealPlanEntryCard({ entry, onOpen, onRemove }: MealPlanEntryCardProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id })
+// Pressing a card's own buttons shouldn't start a drag.
+function stopDrag(event: SyntheticEvent) {
+  event.stopPropagation()
+}
+
+export function MealPlanEntryCard({ entry, onOpen, onRemove, onMove }: MealPlanEntryCardProps) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id })
+
+  // Making the card itself the activator keeps Enter on the buttons inside it
+  // opening the recipe, rather than starting a keyboard drag.
+  const cardRef = useCallback(
+    (node: HTMLElement | null) => {
+      setNodeRef(node)
+      setActivatorNodeRef(node)
+    },
+    [setNodeRef, setActivatorNodeRef],
+  )
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -20,7 +39,7 @@ export function MealPlanEntryCard({ entry, onOpen, onRemove }: MealPlanEntryCard
   }
 
   return (
-    <div ref={setNodeRef} style={style} className={styles.card} {...attributes} {...listeners}>
+    <div ref={cardRef} style={style} className={styles.card} {...attributes} {...listeners}>
       <button
         type="button"
         className={styles.body}
@@ -39,18 +58,26 @@ export function MealPlanEntryCard({ entry, onOpen, onRemove }: MealPlanEntryCard
           {entry.recipe?.description && <span className={styles.description}>{entry.recipe.description}</span>}
         </span>
       </button>
-      <button
-        type="button"
-        className={styles.removeButton}
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation()
-          onRemove(entry.id)
-        }}
-        aria-label="Remove"
-      >
-        <Xmark width={14} height={14} strokeWidth={2} />
-      </button>
+      <div className={styles.actions} onMouseDown={stopDrag} onTouchStart={stopDrag}>
+        <button
+          type="button"
+          className={styles.actionButton}
+          onClick={() => onMove(entry)}
+          aria-label="Move to another day"
+          title="Move to another day"
+        >
+          <CalendarArrowUp width={18} height={18} strokeWidth={1.8} />
+        </button>
+        <button
+          type="button"
+          className={`${styles.actionButton} ${styles.removeButton}`}
+          onClick={() => onRemove(entry.id)}
+          aria-label="Remove"
+          title="Remove"
+        >
+          <Xmark width={16} height={16} strokeWidth={2} />
+        </button>
+      </div>
     </div>
   )
 }

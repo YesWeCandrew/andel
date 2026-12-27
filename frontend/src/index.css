@@ -232,7 +232,9 @@ button {
   border-radius: var(--radius-sm);
   background: var(--color-surface-muted);
   color: var(--color-text-muted);
-  white-space: nowrap;
+  /* Long recipe names wrap inside the tag instead of pushing out of the card. */
+  max-width: 100%;
+  word-break: break-word;
 }
 
 .tag-accent {

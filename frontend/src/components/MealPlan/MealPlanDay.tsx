@@ -14,10 +14,11 @@ interface MealPlanDayProps {
   entries: MealPlanEntry[]
   onOpenRecipe: (recipeId: number) => void
   onRemove: (id: number) => void
+  onMove: (entry: MealPlanEntry) => void
   onAdd: (date: string) => void
 }
 
-export function MealPlanDay({ date, todayIso, entries, onOpenRecipe, onRemove, onAdd }: MealPlanDayProps) {
+export function MealPlanDay({ date, todayIso, entries, onOpenRecipe, onRemove, onMove, onAdd }: MealPlanDayProps) {
   const { setNodeRef } = useDroppable({ id: `${DAY_CONTAINER_PREFIX}${date}` })
 
   return (
@@ -28,7 +29,7 @@ export function MealPlanDay({ date, todayIso, entries, onOpenRecipe, onRemove, o
       <div className={styles.list}>
         <SortableContext items={entries.map((e) => e.id)} strategy={verticalListSortingStrategy}>
           {entries.map((entry) => (
-            <MealPlanEntryCard key={entry.id} entry={entry} onOpen={onOpenRecipe} onRemove={onRemove} />
+            <MealPlanEntryCard key={entry.id} entry={entry} onOpen={onOpenRecipe} onRemove={onRemove} onMove={onMove} />
           ))}
         </SortableContext>
       </div>

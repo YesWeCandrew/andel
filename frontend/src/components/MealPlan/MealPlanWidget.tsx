@@ -1,15 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Calendar } from 'iconoir-react'
-import {
-  DndContext,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core'
+import { DndContext, closestCenter } from '@dnd-kit/core'
 import type { DragEndEvent, DragOverEvent } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
+import type { MealPlanEntry } from '../../api/mealplan'
+import { useDragSensors } from '../../hooks/useDragSensors'
 import { useMealPlan } from '../../hooks/useMealPlan'
 import { usePageTitle } from '../../hooks/usePageTitle'
 import { addDaysISO, formatDayLabel, toISODate } from './mealPlanHelpers'
@@ -18,12 +14,15 @@ import { MealPlanAddForm } from './MealPlanAddForm'
 import { getErrorMessage } from '../../lib/errors'
 import { WidgetHeader } from '../shared/WidgetHeader'
 import { FormOverlay } from '../shared/FormOverlay'
+import { DayPicker } from '../shared/DayPicker'
 import styles from './MealPlanWidget.module.css'
 
 const TILE_DAYS = 3
 const INITIAL_DAYS = 14
 // How many days each "See more" row loads, in either direction.
 const PAGE_DAYS = 7
+// Long enough that scrolling the plan with a finger doesn't pick up a card.
+const LONG_PRESS_MS = 250
 
 interface MealPlanWidgetProps {
   /**
@@ -49,7 +48,7 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
   const startIso = useMemo(() => addDaysISO(todayIso, -daysBefore), [todayIso, daysBefore])
   const endIso = useMemo(() => addDaysISO(todayIso, visibleDayCount - 1), [todayIso, visibleDayCount])
 
-  const { entries, loading, error, create, remove, reorder } = useMealPlan(startIso, endIso)
+  const { entries, loading, error, create, remove, reorder, moveToDay } = useMealPlan(startIso, endIso)
 
   // Every mutation and every "See more" page-in re-triggers `loading`
   // (useMealPlan refetches the whole range rather than patching locally), so
@@ -89,7 +88,11 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
   const [addSubmitting, setAddSubmitting] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }))
+  const [movingEntry, setMovingEntry] = useState<MealPlanEntry | null>(null)
+  const [moveSubmitting, setMoveSubmitting] = useState(false)
+  const [moveError, setMoveError] = useState<string | null>(null)
+
+  const sensors = useDragSensors(LONG_PRESS_MS)
 
   function findContainer(id: string | number): string | undefined {
     if (typeof id === 'string' && id.startsWith(DAY_CONTAINER_PREFIX)) {
@@ -161,6 +164,25 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
       await remove(id)
     } catch (err) {
       console.error('Failed to remove meal plan entry', err)
+    }
+  }
+
+  function closeMove() {
+    setMovingEntry(null)
+    setMoveError(null)
+  }
+
+  async function handleMove(date: string) {
+    if (!movingEntry) return
+    setMoveSubmitting(true)
+    setMoveError(null)
+    try {
+      await moveToDay(movingEntry.id, date)
+      closeMove()
+    } catch (err) {
+      setMoveError(getErrorMessage(err, 'Something went wrong, please try again'))
+    } finally {
+      setMoveSubmitting(false)
     }
   }
 
@@ -308,6 +330,7 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
           collisionDetection={closestCenter}
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
+          onDragCancel={() => setDragOverride(null)}
         >
           <div ref={listRef} className={styles.list}>
             {showPastMore && (
@@ -323,6 +346,7 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
                   entries={(columns[day] ?? []).map((id) => entriesById.get(id)).filter((e) => e != null)}
                   onOpenRecipe={openRecipe}
                   onRemove={handleRemove}
+                  onMove={setMovingEntry}
                   onAdd={setAddingDate}
                 />
               </div>
@@ -340,6 +364,17 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
         <button type="button" className={styles.seeAll} onClick={onExpand}>
           See more
         </button>
+      )}
+
+      {movingEntry && (
+        <DayPicker
+          title={`Move ${movingEntry.recipe?.name ?? movingEntry.note}`}
+          currentDate={movingEntry.date}
+          onPick={handleMove}
+          onClose={closeMove}
+          submitting={moveSubmitting}
+          error={moveError}
+        />
       )}
 
       {addingDate && (

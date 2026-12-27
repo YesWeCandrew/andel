@@ -34,6 +34,8 @@
   grid-area: title;
   margin: 0;
   min-width: 0;
+  /* Safari only has `overflow-wrap: anywhere` from 15.4. */
+  word-break: break-word;
   overflow-wrap: anywhere;
 }
 

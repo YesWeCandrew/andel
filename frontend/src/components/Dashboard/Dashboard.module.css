@@ -11,18 +11,14 @@
   gap: var(--space-6);
 }
 
-.columns {
+/* Filled column by column: to-dos above shopping, meal plan above recipes.
+   Equal rows make every tile as tall as the tallest, up to the tile's own cap. */
+.tiles {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+  grid-auto-flow: column;
   gap: var(--space-6);
-  align-items: start;
-}
-
-.column {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  min-width: 0;
 }
 
 .header {
@@ -69,12 +65,10 @@
     border-radius: var(--radius-lg);
   }
 
-  .columns {
+  .tiles {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-
-  .column {
+    grid-template-rows: none;
+    grid-auto-flow: row;
     gap: var(--space-4);
   }
 

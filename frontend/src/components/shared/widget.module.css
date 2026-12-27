@@ -20,6 +20,13 @@
   max-height: 420px;
 }
 
+/* A stacked tile grows to fit instead of scrolling inside the page's scroll. */
+@media (max-width: 640px) {
+  .tile {
+    max-height: none;
+  }
+}
+
 .empty {
   margin: 0;
   padding: 0 var(--space-6) var(--space-6);
@@ -41,6 +48,8 @@
   font-size: var(--text-sm);
   font-weight: var(--font-weight-medium);
   color: var(--color-accent);
+  flex: none;
+  margin-top: auto;
   border-top: 1px solid var(--color-border);
 }
 
