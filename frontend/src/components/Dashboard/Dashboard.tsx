@@ -36,11 +36,11 @@ export function Dashboard() {
           <p className={styles.greeting}>{getGreeting(now)}</p>
           <p className={styles.date}>{formatDisplayDate(now)}</p>
         </div>
-        <div className={styles.status}>
+        <div className={styles.weather}>
           {/* There's no room for it beside the greeting on a phone. */}
           {!stacked && <WeatherNow />}
-          <p className={styles.time}>{formatDisplayTime(now)}</p>
         </div>
+        <p className={styles.time}>{formatDisplayTime(now)}</p>
       </header>
 
       <div className={styles.tiles}>
