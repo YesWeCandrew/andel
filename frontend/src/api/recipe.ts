@@ -28,6 +28,7 @@ export const recipeApi = {
   addAllToList: (recipeId: number, ingredients: { ingredientId: number; quantity: number }[]) =>
     api.post<ShoppingListItem[]>(`/recipes/${recipeId}/add-all-to-list`, { ingredients }),
   exportUrl: apiUrl('/recipes/export'),
+  exportOneUrl: (id: number) => apiUrl(`/recipes/${id}/export`),
   importFile: (contents: unknown) => api.post<ImportRecipeFileResult>('/recipes/import', contents),
   startImport: (input: string) => api.post<{ id: string }>('/recipe_import', { input }),
   getImport: (importId: string) => api.get<RecipeImportStatus>(`/recipe_import/${importId}`),

@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { RecipeFileError, readRecipeFile } from '../src/lib/recipeFile.ts'
+import { RecipeFileError, readRecipeFile, recipeFileName } from '../src/lib/recipeFile.ts'
 import { toCondition } from '../src/lib/weather.ts'
 
 const SOUP = { name: 'Soup', description: 'Warm', servings: 2, ingredients: [{ product: 'leek', quantity: 1.5, unit: '', note: 'sliced' }], steps: 'Chop.\n\nBoil.' }
+
+test('names a single recipe\'s file after it', () => {
+  assert.equal(recipeFileName('Andy’s Crème "Brûlée" / 2'), 'andys-creme-brulee-2.json')
+  assert.equal(recipeFileName('味噌汁'), 'recipe.json')
+  assert.equal(recipeFileName(`${'a'.repeat(59)} long`), `${'a'.repeat(59)}.json`)
+})
 
 test('reads an export, a bare list or a single recipe', () => {
   for (const data of [{ recipes: [SOUP] }, [SOUP], SOUP]) assert.deepEqual(readRecipeFile(data), [SOUP])

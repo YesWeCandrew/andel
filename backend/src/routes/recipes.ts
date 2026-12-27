@@ -1,5 +1,5 @@
 // src/routes/recipes.ts
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply } from 'fastify'
 import { createWriteStream } from 'node:fs'
 import { mkdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -12,7 +12,7 @@ import { findOrCreateProduct, findOrCreateUnit } from '../lib/productUnit.ts'
 import { addToShoppingList } from '../lib/shoppingListAdd.ts'
 import { MAX_PHOTO_BYTES, UPLOADS_DIR } from '../lib/uploads.ts'
 import { findOrNotFound } from '../lib/notFound.ts'
-import { RecipeFileError, readRecipeFile } from '../lib/recipeFile.ts'
+import { RecipeFileError, readRecipeFile, recipeFileName } from '../lib/recipeFile.ts'
 import type {
   AddAllRecipeIngredientsToListInput,
   AddRecipeIngredientToListInput,
@@ -55,6 +55,27 @@ async function getIngredients(recipeId: number) {
     .orderBy(asc(recipe_ingredient.sort_order))
 
   return rows.map((row) => ({ ...row, product: row.product ?? '' }))
+}
+
+async function toExport(row: typeof recipe.$inferSelect): Promise<CreateRecipeInput> {
+  const ingredients = await getIngredients(row.id)
+  return {
+    name: row.name,
+    description: row.description ?? '',
+    servings: row.servings,
+    ingredients: ingredients.map(({ product, quantity, unit, note }) => ({
+      product, quantity, unit: unit ?? '', note: note ?? '',
+    })),
+    steps: row.steps ?? '',
+  }
+}
+
+function sendRecipeFile(reply: FastifyReply, recipes: CreateRecipeInput[], fileName: string) {
+  const file: RecipeFile = { recipes }
+  return reply
+    .type('application/json; charset=utf-8')
+    .header('Content-Disposition', `attachment; filename="${fileName}"`)
+    .send(JSON.stringify(file, null, 2))
 }
 
 async function getRecipe(id: number) {
@@ -131,25 +152,20 @@ export async function recipeRoutes(app: FastifyInstance) {
   app.get('/recipes/export', async (request, reply) => {
     const rows = await db.select().from(recipe).orderBy(asc(recipe.name))
     const recipes: CreateRecipeInput[] = []
-    for (const row of rows) {
-      const ingredients = await getIngredients(row.id)
-      recipes.push({
-        name: row.name,
-        description: row.description ?? '',
-        servings: row.servings,
-        ingredients: ingredients.map(({ product, quantity, unit, note }) => ({
-          product, quantity, unit: unit ?? '', note: note ?? '',
-        })),
-        steps: row.steps ?? '',
-      })
-    }
-
-    const file: RecipeFile = { recipes }
+    for (const row of rows) recipes.push(await toExport(row))
     const date = new Date().toISOString().slice(0, 10)
-    return reply
-      .type('application/json; charset=utf-8')
-      .header('Content-Disposition', `attachment; filename="andel-recipes-${date}.json"`)
-      .send(JSON.stringify(file, null, 2))
+    return sendRecipeFile(reply, recipes, `andel-recipes-${date}.json`)
+  })
+
+  // GET /recipes/:id/export — the same file with just one recipe in it.
+  app.get('/recipes/:id/export', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const [row] = await db.select().from(recipe).where(eq(recipe.id, Number(id)))
+    if (!row) {
+      reply.code(404)
+      return { error: 'Recipe not found' }
+    }
+    return sendRecipeFile(reply, [await toExport(row)], recipeFileName(row.name))
   })
 
   // POST /recipes/import — add the recipes from an export file. The whole file

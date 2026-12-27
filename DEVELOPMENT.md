@@ -81,7 +81,7 @@ Locally: `OLLAMA_URL=http://localhost:11434 npm run dev` (from `backend/`).
 
 ### Export and import files
 
-The Export button on the recipes page saves every recipe to a JSON file, and Import adds recipes from one. Recipes whose name already exists are skipped. **Photos aren't included**, so this isn't a full backup.
+The Export button on the recipes page saves every recipe to a JSON file, the one on a recipe's own page saves just that recipe, and Import adds recipes from one. Recipes whose name already exists are skipped. **Photos aren't included**, so this isn't a full backup.
 
 ```json
 {

@@ -48,6 +48,18 @@ function readRecipe(value: unknown, position: number): CreateRecipeInput {
   }
 }
 
+/** A download name for one recipe, in plain ASCII as it's sent in a header. */
+export function recipeFileName(name: string): string {
+  const slug = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f'’]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 60)
+    .replace(/^-+|-+$/g, '')
+  return `${slug || 'recipe'}.json`
+}
+
 /**
  * Checks a whole export file before any of it is saved. Also takes a bare list
  * or a single recipe, as those are easy to end up with when editing by hand.

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Calendar, Cart, Check, EditPencil, Minus, Plus } from 'iconoir-react'
+import { Calendar, Cart, Check, Download, EditPencil, Minus, Plus } from 'iconoir-react'
 import { useRecipe } from '../../hooks/useRecipe'
 import { useUnits } from '../../hooks/useUnits'
 import { usePageTitle } from '../../hooks/usePageTitle'
@@ -228,6 +228,15 @@ export function RecipeDetail() {
           <Calendar width={14} height={14} strokeWidth={2.2} />
           Plan this
         </button>
+        <a
+          className="button button-secondary"
+          href={recipeApi.exportOneUrl(recipe.id)}
+          download
+          title="Save this recipe as a JSON file"
+        >
+          <Download width={14} height={14} strokeWidth={2.2} />
+          Export
+        </a>
       </WidgetHeader>
 
       {recipe.photo_path && <img src={recipe.photo_path} alt="" className={styles.photo} />}
