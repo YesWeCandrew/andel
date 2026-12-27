@@ -51,6 +51,52 @@ Every URL (API, uploads and the frontend) is behind a single shared password, re
 - **Locking everyone out:** set a new password. The cookie is signed with the password, so every existing session is invalidated immediately.
 - **Local dev:** leave `APP_PASSWORD` unset to disable auth, or set it (e.g. `APP_PASSWORD=test npm run dev`) to try the flow. `docker compose` defaults it to `password`.
 
+## Tests
+
+```
+cd backend && npm test
+```
+
+Covers the ingredient parser, reading recipe pages, the AI fallback order and the checks on imported links. No network or AI service is needed.
+
+## Recipe import
+
+The new recipe form takes a link or pasted text and pre-fills itself. Nothing is saved until you press Save.
+
+- **Links** are read from the page's schema.org recipe data when it has any, which needs no AI.
+- **Text, and pages without that data**, go to an AI model. The model only picks out the parts of the recipe; amounts and units are split by `shared/ingredientParser.ts`, the same code behind the form's quick-add box.
+
+Each AI provider is on when its variable is set. They're tried in order until one works, and with neither set, links to most recipe sites still import.
+
+| Variable | Purpose |
+|---|---|
+| `OLLAMA_URL` | Turns on Ollama, e.g. `http://localhost:11434` |
+| `OLLAMA_MODEL` | Defaults to `llama3.1:8b` |
+| `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | Cloudflare Access service token, sent with Ollama requests |
+| `ANTHROPIC_API_KEY` | Turns on Anthropic |
+| `ANTHROPIC_MODEL` | Defaults to `claude-haiku-5-5` |
+| `RECIPE_AI_ORDER` | Defaults to `ollama,anthropic` |
+
+Locally: `OLLAMA_URL=http://localhost:11434 npm run dev` (from `backend/`).
+
+### Connecting production to Ollama on the Mac mini
+
+1. Install the connector: `brew install cloudflared`.
+2. In the Cloudflare Zero Trust dashboard, create a tunnel for the Mac mini and run the install command it gives you, so it starts with the machine.
+3. **Before adding a hostname**, create a service token (Access → Service credentials) and a self-hosted Access application for the hostname you'll use, e.g. `ollama.example.com`. Give it one policy, with the action **Service Auth**, that includes that token. Ollama has no login of its own, so without this anyone could use it.
+4. Add the hostname to the tunnel, pointing at `http://localhost:11434`. Under its HTTP settings, set **HTTP Host Header** to `localhost:11434`, as Ollama rejects other host names.
+5. Check it. The first command should be refused or redirected to a login, and the second should list your models:
+   ```
+   curl -i https://ollama.example.com/api/tags
+   curl -H "CF-Access-Client-Id: ..." -H "CF-Access-Client-Secret: ..." https://ollama.example.com/api/tags
+   ```
+6. Set the secrets (this restarts the app):
+   ```
+   fly secrets set OLLAMA_URL='https://ollama.example.com' CF_ACCESS_CLIENT_ID='...' CF_ACCESS_CLIENT_SECRET='...' ANTHROPIC_API_KEY='...'
+   ```
+
+The Mac mini has to be awake to answer. When it isn't, imports use Anthropic.
+
 ## Deploying (Fly.io)
 
 ```
