@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, test } from 'node:test'
+import type { RecipeIngredientInput } from '../../shared/recipe.ts'
 import { matchProducts, toUsualAmount } from '../src/lib/recipeImport/matchProducts.ts'
 import type { KnownProduct } from '../src/lib/recipeImport/matchProducts.ts'
 import { summariseUses } from '../src/lib/knownProducts.ts'
@@ -9,9 +10,8 @@ import { summariseUses } from '../src/lib/knownProducts.ts'
 const known = (product: string, uses: number, unit: string, quantity: number): KnownProduct => ({ product, uses, unit, quantity })
 const SALT = known('Salt', 32, 'ml', 5)
 const KNOWN = [known('Eggplant', 2, 'piece', 2), SALT, known('Tomato', 6, 'piece', 2), known('Aubergine', 5, 'piece', 1), known('Green Chilli', 3, 'piece', 1), known('Cherry Tomatoes', 3, 'gram', 200)]
-const recipe = (...ingredients: [string, number, string, string?][]) => ({
-  name: 'Test', ingredients: ingredients.map(([product, quantity, unit, note = '']) => ({ product, quantity, unit, note })),
-})
+const STOCK = known('Vegetable Stock', 10, 'ml', 400)
+const summary = (items: RecipeIngredientInput[]) => items.map((i) => [i.product, i.quantity, i.unit, i.note])
 
 afterEach(() => { delete process.env.MISTRAL_API_KEY; delete process.env.MISTRAL_URL })
 
@@ -53,42 +53,60 @@ test('puts amounts in the usual unit only when that is exact', () => {
   assert.deepEqual(amount(1, '', '400g each', butter), [1, '', '400g each'])
 })
 
-test('matches names and plurals without an AI', async () => {
-  const result = await matchProducts(recipe(['tomatoes', 3, '', 'large'], ['leek', 1, '']), KNOWN, () => {})
-  assert.deepEqual(result.ingredients, [
-    { product: 'Tomato', quantity: 3, unit: 'piece', note: 'large' },
-    { product: 'leek', quantity: 1, unit: '', note: '' },
+test('reads lines by rules without an AI', async () => {
+  assert.deepEqual(summary(await matchProducts(['3 large tomatoes', '1 leek', 'pinch of salt'], KNOWN, () => {})), [
+    ['Tomato', 3, 'piece', 'large'], ['leek', 1, '', ''], ['Salt', 5, 'ml', 'pinch'],
   ])
 })
 
-test('uses the AI for synonyms, and checks its answers', async () => {
-  const reply = { eggplant: 'Aubergine', 'sea salt': 'salt', 'red chilli': 'Green Chilli', 'brown tomatoes': 'Cherry Tomatoes', leek: 'Unicorn', saffron: '' }
+test('takes the amount that is in the usual unit', async () => {
+  const tofu = known('Tofu', 8, 'gram', 280)
+  const lines = ['1 vegetable stock, mixed with 400ml boiling water', '1 block (280g) tofu', '2 x 200g tofu', '1 kg tofu', '2 tofu, about 200g or 250g']
+  const result = await matchProducts(lines.map((line) => line.replace('block (280g) tofu', '(280g) tofu')), [STOCK, tofu], () => {})
+  assert.deepEqual(result.map((i) => [i.product, i.quantity, i.unit]), [
+    ['Vegetable Stock', 400, 'ml'], ['Tofu', 280, 'gram'], ['Tofu', 400, 'gram'], ['Tofu', 1000, 'gram'], ['Tofu', 2, ''],
+  ])
+})
+
+test('uses the AI for the product and amount', async () => {
+  const reply = { 1: 'Aubergine | 2 | 2 piece', 2: 'Vegetable Stock | 1 | 1 piece', 3: 'Salt | none | none', 4: 'none | 2 tbsp | 30 ml', 5: 'Vegetable Stock | 1 carton | 500 ml' }
   await withReply(reply, async (bodies) => {
-    const result = await matchProducts(recipe(['Salt', 1, 'tsp'], ['eggplant', 2, ''], ['sea salt', 1, 'pinch'], ['red chilli', 1, ''], ['brown tomatoes', 1, ''], ['leek', 1, ''], ['saffron', 1, '']), KNOWN, () => {})
-    assert.deepEqual(result.ingredients!.map((i) => [i.product, i.quantity, i.unit, i.note]), [
-      ['Salt', 5, 'ml', ''], ['Aubergine', 2, 'piece', 'eggplant'], ['Salt', 5, 'ml', 'pinch, sea salt'],
-      ['red chilli', 1, '', ''], ['brown tomatoes', 1, '', ''], ['leek', 1, '', ''], ['saffron', 1, '', ''],
+    const lines = ['1 tsp salt', '2 eggplants', '1 vegetable stock pot, mixed with 400ml boiling water', 'pinch of sea salt', '2 tbsp balsamic vinegar', '1 carton veg stock']
+    assert.deepEqual(summary(await matchProducts(lines, [...KNOWN, STOCK], () => {})), [
+      ['Salt', 5, 'ml', ''],
+      ['Aubergine', 2, 'piece', 'eggplants'],
+      ['Vegetable Stock', 400, 'ml', 'mixed with 400ml boiling water, vegetable stock pot'],
+      ['Salt', 5, 'ml', 'pinch, sea salt'],
+      ['balsamic vinegar', 30, 'ml', ''],
+      ['Vegetable Stock', 500, 'ml', '1 carton, veg stock'],
     ])
-    // Salt is well used, so there was nothing to ask about it. The most used come first.
-    assert.deepEqual(bodies[0].response_format.json_schema.schema.required, ['eggplant', 'sea salt', 'red chilli', 'brown tomatoes', 'leek', 'saffron'])
-    assert.match(bodies[0].messages[1].content, /^Products:\nSalt\nTomato\nAubergine\n/)
+    // The first line is already clear, so it isn't asked about. The full lines are sent.
+    assert.match(bodies[0].messages[1].content, /^Products:\nSalt \(ml\)\nVegetable Stock \(ml\)\n/)
+    assert.match(bodies[0].messages[1].content, /Lines:\n1\. 2 eggplants\n2\. 1 vegetable stock pot, mixed with 400ml boiling water\n/)
   })
 })
 
-test('refuses a different form of the same food', async () => {
-  const products = [known('Lemon Juice', 4, 'ml', 15), known('Lime', 6, 'piece', 1), known('Tomato Paste', 9, 'ml', 30), known('Coriander', 8, 'ml', 15), known('Chili Flakes', 4, 'ml', 3)]
-  const answers = { 'lime juice': 'Lemon Juice', 'fresh lime juice': 'Lime', 'fresh lemon juice': 'Lemon Juice', 'tomato puree': 'Tomato Paste', 'crushed tomato': 'Tomato Paste', 'coriander powder': 'Coriander', 'red pepper flakes': 'Chili Flakes' }
-  await withReply(answers, async () => {
-    const result = await matchProducts(recipe(...Object.keys(answers).map((name): [string, number, string] => [name, 1, 'tbsp'])), products, () => {})
-    assert.deepEqual(result.ingredients!.map((i) => i.product), ['lime juice', 'fresh lime juice', 'Lemon Juice', 'Tomato Paste', 'crushed tomato', 'coriander powder', 'Chili Flakes'])
+test("corrects or refuses answers the line doesn't support", async () => {
+  const products = [...KNOWN, STOCK, known('Pumpkin', 4, 'gram', 900), known('Lemon Juice', 4, 'ml', 15), known('Rice', 7, 'ml', 300)]
+  const answers: [string, string, unknown[]][] = [
+    ['1kg peeled squash', 'Pumpkin | 1kg | 900 gram', ['Pumpkin', 1000, 'gram', 'peeled squash']],
+    ['500ml veg stock', 'Vegetable Stock | 750ml | 750 ml', ['Vegetable Stock', 500, 'ml', 'veg stock']],
+    ['300g long grain rice', 'Rice | 300g | 300 ml', ['Rice', 300, 'gram', 'long grain rice']],
+    ['1 red chilli', 'Green Chilli | 1 | 1 piece', ['red chilli', 1, '', '']],
+    ['1 tbsp lime juice', 'Lemon Juice | 1 tbsp | 15 ml', ['lime juice', 1, 'tbsp', '']],
+    ['1 leek', 'Unicorn | 1 | 1 piece', ['leek', 1, 'piece', '']],
+    ['2 swedes', 'gibberish', ['swedes', 2, '', '']],
+  ]
+  await withReply(Object.fromEntries(answers.map(([, reply], index) => [index + 1, reply])), async () => {
+    assert.deepEqual(summary(await matchProducts(answers.map(([line]) => line), products, () => {})), answers.map(([, , expected]) => expected))
   })
 })
 
-test('still imports when matching fails', async () => {
+test('still imports when the AI fails', async () => {
   const logged: string[] = []
   await withReply('nonsense', async () => {
-    const result = await matchProducts(recipe(['eggplant', 1, '']), KNOWN, (_err, message) => logged.push(message))
-    assert.equal(result.ingredients![0]!.product, 'Eggplant')
+    const [eggplant] = await matchProducts(['1 eggplant'], KNOWN, (_err, message) => logged.push(message))
+    assert.equal(eggplant!.product, 'Eggplant')
   })
   assert.ok(logged.length > 0)
 })

@@ -104,6 +104,9 @@ export interface AiCall {
   error?: string
 }
 
+/** A recipe as first read from a page or text, with its ingredients still as they were written. */
+export type RecipeText = Omit<Required<CreateRecipeInput>, 'ingredients'> & { ingredients: string[] }
+
 /** A recipe export file. Each recipe has the same shape as one being created, so exports import as they are. */
 export interface RecipeFile {
   recipes: CreateRecipeInput[]

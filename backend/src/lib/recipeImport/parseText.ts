@@ -1,8 +1,7 @@
 // src/lib/recipeImport/parseText.ts
 //
 // "Text in, structured recipe out". Which AI does the work is up to ai.ts.
-import type { AiCall, CreateRecipeInput } from '../../../../shared/recipe.ts'
-import { parseIngredient } from '../../../../shared/ingredientParser.ts'
+import type { AiCall, RecipeText } from '../../../../shared/recipe.ts'
 import { askAi, isAiEnabled } from './ai.ts'
 import type { AiLog } from './ai.ts'
 import { ImportError } from './errors.ts'
@@ -41,7 +40,7 @@ const NOT_A_RECIPE = "Couldn't find a recipe in that. Check that it includes the
 const asText = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
 /** Model output is untrusted: check every field. */
-export function toRecipeInput(reply: unknown): CreateRecipeInput {
+export function toRecipeText(reply: unknown): RecipeText {
   if (typeof reply !== 'object' || reply === null) throw new Error('Reply was not an object')
   const data = reply as Record<string, unknown>
   if (data.is_recipe === false) throw new ImportError(NOT_A_RECIPE)
@@ -49,7 +48,6 @@ export function toRecipeInput(reply: unknown): CreateRecipeInput {
   const ingredients = (Array.isArray(data.ingredients) ? data.ingredients : [])
     .map(asText)
     .filter(Boolean)
-    .map(parseIngredient)
 
   const name = asText(data.name)
   if (!name || ingredients.length === 0) throw new ImportError(NOT_A_RECIPE)
@@ -68,10 +66,10 @@ export function toRecipeInput(reply: unknown): CreateRecipeInput {
   }
 }
 
-export async function parseRecipeText(text: string, log: AiLog, calls?: AiCall[]): Promise<CreateRecipeInput> {
+export async function parseRecipeText(text: string, log: AiLog, calls?: AiCall[]): Promise<RecipeText> {
   if (!isAiEnabled()) {
     throw new ImportError("Reading recipe text isn't set up on this server yet. Links to most recipe sites still work.")
   }
   const request = { name: 'recipe', instructions: INSTRUCTIONS, text, schema: RECIPE_SCHEMA }
-  return askAi(request, toRecipeInput, log, calls)
+  return askAi(request, toRecipeText, log, calls)
 }

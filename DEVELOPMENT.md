@@ -64,7 +64,7 @@ Covers the ingredient parser, reading recipe pages, the AI fallback order and th
 The new recipe form takes a link or pasted text and pre-fills itself. Nothing is saved until you press Save.
 
 - **Links** are read from the page's schema.org recipe data when it has any, which needs no AI.
-- **Text, and pages without that data**, go to an AI model. The model only picks out the parts of the recipe; amounts and units are split by `shared/ingredientParser.ts`, the same code behind the form's quick-add box.
+- **Text, and pages without that data**, go to an AI model. The model only picks out the parts of the recipe, copying each ingredient line as written.
 
 Each AI provider is on when its variable is set. They're tried in order until one works, and with neither set, links to most recipe sites still import.
 
@@ -83,9 +83,16 @@ Everything sent to the AI, and its reply, is printed in the backend's output (`f
 
 ### Matching products
 
-Ingredients are then lined up with the products used in at least two recipes, so "eggplant" becomes "Aubergine" if that's the usual name. This runs for links too. The AI is sent those product names and says which is the same thing; without an AI, only matching names and plurals are found. The recipe's own word is kept in the ingredient's note.
+Each ingredient line is then turned into a product, quantity and unit that fit what's already used. This runs for links too. The AI gets the full lines, plus the products used in at least two recipes and each one's most common unit, so "2 eggplants" can become 2 Aubergine. Lines that are already clear, such as "2 tsp paprika", skip the AI.
 
-Amounts are then put in the product's most common unit by `matchProducts.ts`, not the AI: "1 tsp salt" becomes 5 ml. A pinch, a handful or no amount at all becomes the product's middle amount. Anything that can't be converted exactly, such as cups to grams, is left alone.
+`matchProducts.ts` checks the answers:
+
+- The product's usual unit decides which amount in the line counts: stock is measured in ml, so "1 stock pot, mixed with 400ml water" is 400 ml.
+- The AI has to quote the words it took an amount from. Plain conversions are redone in code, and weight is never turned into volume.
+- A pinch, a handful or no amount becomes the product's middle amount.
+- If an answer doesn't hold up, or there's no AI, the line is read by `shared/ingredientParser.ts` and matched by name.
+
+The recipe's own wording is kept in the note.
 
 ### Export and import files
 

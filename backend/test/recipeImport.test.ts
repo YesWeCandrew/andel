@@ -6,7 +6,7 @@ import type { AiCall } from '../../shared/recipe.ts'
 import { MAX_TEXT_LENGTH, findLink, trimPageText } from '../src/lib/recipeImport/index.ts'
 import { ImportError } from '../src/lib/recipeImport/errors.ts'
 import { readRecipePage } from '../src/lib/recipeImport/page.ts'
-import { parseRecipeText, toRecipeInput } from '../src/lib/recipeImport/parseText.ts'
+import { parseRecipeText, toRecipeText } from '../src/lib/recipeImport/parseText.ts'
 import { isPublicAddress, safeFetch } from '../src/lib/recipeImport/safeFetch.ts'
 
 const PAGE_URL = new URL('https://example.com/recipes/soup')
@@ -33,10 +33,7 @@ test('reads a schema.org recipe nested in @graph', () => {
     description: 'Creamy.',
     servings: 4,
     steps: 'Pasta\n\nBoil it.\n\nAdd cheese.',
-    ingredients: [
-      { product: 'macaroni', quantity: 200, unit: 'gram', note: '' },
-      { product: 'salt', quantity: 0.5, unit: 'tsp', note: '' },
-    ],
+    ingredients: ['200g macaroni', '½ tsp salt'],
   })
   assert.equal(photoUrl, 'https://example.com/mac.jpg')
 })
@@ -80,19 +77,16 @@ test('refuses to fetch private or unusual addresses', async () => {
 })
 
 test('checks and tidies model output', () => {
-  const recipe = toRecipeInput({
+  const recipe = toRecipeText({
     is_recipe: true, name: ' Soup ', description: null, servings: 0,
     ingredients: ['2 cloves garlic, minced', '0.5kg leeks', '', 7],
     steps: ['1. Chop.', 'Step 2: Boil for 20 minutes.', ''],
   })
   assert.deepEqual(recipe, {
     name: 'Soup', description: '', servings: 1, steps: 'Chop.\n\nBoil for 20 minutes.',
-    ingredients: [
-      { product: 'garlic cloves', quantity: 2, unit: '', note: 'minced' },
-      { product: 'leeks', quantity: 500, unit: 'gram', note: '' },
-    ],
+    ingredients: ['2 cloves garlic, minced', '0.5kg leeks'],
   })
-  assert.throws(() => toRecipeInput({ is_recipe: false }), ImportError)
+  assert.throws(() => toRecipeText({ is_recipe: false }), ImportError)
 })
 
 const ENV_KEYS = ['OLLAMA_URL', 'MISTRAL_API_KEY', 'MISTRAL_URL', 'MISTRAL_MODEL', 'RECIPE_AI_ORDER']

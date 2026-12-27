@@ -3,15 +3,14 @@
 // Pulls a recipe out of a web page: schema.org structured data where the page
 // has it, otherwise the page's readable text for the AI step to work from.
 import { Parser } from 'htmlparser2'
-import type { CreateRecipeInput } from '../../../../shared/recipe.ts'
-import { parseIngredient } from '../../../../shared/ingredientParser.ts'
+import type { RecipeText } from '../../../../shared/recipe.ts'
 
 const SKIPPED_TAGS = new Set(['script', 'style', 'noscript', 'template', 'svg', 'nav', 'footer', 'iframe', 'select', 'button'])
 const INLINE_TAGS = new Set(['a', 'abbr', 'b', 'bdi', 'cite', 'code', 'em', 'i', 'label', 'mark', 'q', 's', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'wbr'])
 
 export interface PageContent {
   /** Recipe from the page's structured data, if it has a usable one. */
-  recipe: CreateRecipeInput | null
+  recipe: RecipeText | null
   photoUrl: string | null
   text: string
 }
@@ -100,12 +99,11 @@ function readImage(value: unknown): string | null {
   return null
 }
 
-function toRecipe(node: Json): CreateRecipeInput | null {
+function toRecipe(node: Json): RecipeText | null {
   const name = cleanText(node.name).replace(/\n/g, ' ')
   const ingredients = asArray(node.recipeIngredient ?? node.ingredients)
     .map((line) => cleanText(line).replace(/\n/g, ' '))
     .filter(Boolean)
-    .map(parseIngredient)
   if (!name || ingredients.length === 0) return null
 
   return {
