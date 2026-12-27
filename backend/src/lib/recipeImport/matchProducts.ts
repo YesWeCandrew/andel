@@ -6,7 +6,7 @@
 //
 // The model only says which product is which; amounts are worked out here, as
 // small models get the sums wrong.
-import type { CreateRecipeInput, RecipeIngredientInput } from '../../../../shared/recipe.ts'
+import type { AiCall, CreateRecipeInput, RecipeIngredientInput } from '../../../../shared/recipe.ts'
 import { askAi, isAiEnabled } from './ai.ts'
 import type { AiLog } from './ai.ts'
 
@@ -75,7 +75,7 @@ function isOtherForm(ingredient: string, product: string): boolean {
   return to.includes('juice') && !to.every((word) => from.includes(word))
 }
 
-async function askForMatches(names: string[], known: KnownProduct[], log: AiLog): Promise<Map<string, KnownProduct>> {
+async function askForMatches(names: string[], known: KnownProduct[], log: AiLog, calls?: AiCall[]): Promise<Map<string, KnownProduct>> {
   const byName = new Map(known.map((entry) => [entry.product.toLowerCase(), entry]))
   const text = `Products:\n${known.map(({ product }) => product).join('\n')}\n\nIngredients:\n${names.join('\n')}`
   // Naming every ingredient in the schema means none can be skipped or renamed,
@@ -95,7 +95,7 @@ async function askForMatches(names: string[], known: KnownProduct[], log: AiLog)
       if (entry && !isOtherColour(name, entry.product) && !isOtherForm(name, entry.product)) found.set(name, entry)
     }
     return found
-  }, log)
+  }, log, calls)
 }
 
 const joinNotes = (...notes: (string | undefined)[]) => notes.filter(Boolean).join(', ')
@@ -126,7 +126,7 @@ export function toUsualAmount(ingredient: RecipeIngredientInput, known: KnownPro
 }
 
 /** Never fails: without an AI, only products with the same name are matched. */
-export async function matchProducts(recipe: CreateRecipeInput, known: KnownProduct[], log: AiLog): Promise<CreateRecipeInput> {
+export async function matchProducts(recipe: CreateRecipeInput, known: KnownProduct[], log: AiLog, calls?: AiCall[]): Promise<CreateRecipeInput> {
   const ingredients = recipe.ingredients ?? []
   const sorted = [...known].sort((a, b) => b.uses - a.uses)
   const byKey = new Map([...sorted].reverse().map((entry) => [toKey(entry.product), entry]))
@@ -137,7 +137,7 @@ export async function matchProducts(recipe: CreateRecipeInput, known: KnownProdu
   let matches = new Map<string, KnownProduct>()
   if (unsure.length > 0 && sorted.length > 0 && isAiEnabled()) {
     try {
-      matches = await askForMatches(unsure, sorted, log)
+      matches = await askForMatches(unsure, sorted, log, calls)
     } catch (err) {
       log(err, 'Matching ingredients to known products failed')
     }

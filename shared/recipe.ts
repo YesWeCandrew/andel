@@ -87,10 +87,22 @@ export interface RecipeDraft {
 
 // Imports can take a minute on a local model — longer than the proxies in
 // front of the app keep a request open — so they run as jobs that are polled.
-export type RecipeImportStatus =
+export type RecipeImportStatus = { ai_calls: AiCall[] } & (
   | { status: 'pending' }
   | { status: 'done'; draft: RecipeDraft }
   | { status: 'failed'; error: string }
+)
+
+/** One exchange with an AI model during an import, shown in the browser's console. */
+export interface AiCall {
+  provider: string
+  name: string
+  prompt: string
+  seconds: number
+  reply?: unknown
+  /** Why it failed, if it did. */
+  error?: string
+}
 
 /** A recipe export file. Each recipe has the same shape as one being created, so exports import as they are. */
 export interface RecipeFile {

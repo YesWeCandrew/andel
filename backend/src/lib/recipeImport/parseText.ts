@@ -1,7 +1,7 @@
 // src/lib/recipeImport/parseText.ts
 //
 // "Text in, structured recipe out". Which AI does the work is up to ai.ts.
-import type { CreateRecipeInput } from '../../../../shared/recipe.ts'
+import type { AiCall, CreateRecipeInput } from '../../../../shared/recipe.ts'
 import { parseIngredient } from '../../../../shared/ingredientParser.ts'
 import { askAi, isAiEnabled } from './ai.ts'
 import type { AiLog } from './ai.ts'
@@ -68,10 +68,10 @@ export function toRecipeInput(reply: unknown): CreateRecipeInput {
   }
 }
 
-export async function parseRecipeText(text: string, log: AiLog): Promise<CreateRecipeInput> {
+export async function parseRecipeText(text: string, log: AiLog, calls?: AiCall[]): Promise<CreateRecipeInput> {
   if (!isAiEnabled()) {
     throw new ImportError("Reading recipe text isn't set up on this server yet. Links to most recipe sites still work.")
   }
   const request = { name: 'recipe', instructions: INSTRUCTIONS, text, schema: RECIPE_SCHEMA }
-  return askAi(request, toRecipeInput, log)
+  return askAi(request, toRecipeInput, log, calls)
 }

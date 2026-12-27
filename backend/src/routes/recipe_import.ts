@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { ImportError, importRecipe, safeFetch } from '../lib/recipeImport/index.ts'
 import { getKnownProducts } from '../lib/knownProducts.ts'
 import { MAX_PHOTO_BYTES } from '../lib/uploads.ts'
-import type { ImportRecipeInput, RecipeImportStatus } from '../../../shared/recipe.ts'
+import type { AiCall, ImportRecipeInput, RecipeImportStatus } from '../../../shared/recipe.ts'
 
 // Jobs live in memory: there's a single server process, and an import lost to
 // a restart only needs pasting again.
@@ -28,14 +28,16 @@ export async function recipeImportRoutes(app: FastifyInstance) {
     }
 
     const id = randomUUID()
-    jobs.set(id, { status: 'pending' })
+    // Filled in as the import goes, so the browser sees each call as it finishes.
+    const ai_calls: AiCall[] = []
+    jobs.set(id, { status: 'pending', ai_calls })
     getKnownProducts()
-      .then((known) => importRecipe(input, known, (err, message) => request.log.warn({ err }, message)))
-      .then((draft) => jobs.set(id, { status: 'done', draft }))
+      .then((known) => importRecipe(input, known, (err, message) => request.log.warn({ err }, message), ai_calls))
+      .then((draft) => jobs.set(id, { status: 'done', draft, ai_calls }))
       .catch((err) => {
         request.log.warn({ err }, 'Recipe import failed')
         const error = err instanceof ImportError ? err.message : 'Something went wrong reading that recipe.'
-        jobs.set(id, { status: 'failed', error })
+        jobs.set(id, { status: 'failed', error, ai_calls })
       })
       .finally(() => setTimeout(() => jobs.delete(id), JOB_LIFETIME_MS).unref())
 

@@ -79,7 +79,7 @@ Each AI provider is on when its variable is set. They're tried in order until on
 - **On the same machine as Ollama:** `OLLAMA_URL=http://localhost:11434 npm run dev` (from `backend/`).
 - **Anywhere else, including Fly:** use Mistral. In production, `fly secrets set MISTRAL_API_KEY='...'` (this restarts the app).
 
-Everything sent to the AI, and its reply, is printed in the backend's output (`fly logs` in production). API keys aren't.
+Everything sent to the AI, and its reply, is printed in the backend's output (`fly logs` in production) and in the browser's console. API keys aren't.
 
 ### Matching products
 

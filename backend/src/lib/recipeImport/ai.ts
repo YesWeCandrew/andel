@@ -3,6 +3,7 @@
 // Asks an AI model for JSON, behind one interface. Which AI does the work is
 // configuration: each provider is on when its env var is set, and they're
 // tried in RECIPE_AI_ORDER until one succeeds. See DEVELOPMENT.md.
+import type { AiCall } from '../../../../shared/recipe.ts'
 import { ImportError } from './errors.ts'
 
 export interface AiRequest {
@@ -88,16 +89,28 @@ function enabledProviders(): string[] {
 
 export const isAiEnabled = () => enabledProviders().length > 0
 
-/** Tries each provider until one gives a reply that `read` accepts. */
-export async function askAi<T>(request: AiRequest, read: (reply: unknown) => T, log: AiLog): Promise<T> {
+/**
+ * Tries each provider until one gives a reply that `read` accepts. Every
+ * attempt is added to `calls` as well as printed.
+ */
+export async function askAi<T>(request: AiRequest, read: (reply: unknown) => T, log: AiLog, calls: AiCall[] = []): Promise<T> {
+  const prompt = `${request.instructions}\n\n${request.text}`
   let rejected: ImportError | null = null
   for (const name of enabledProviders()) {
+    const started = Date.now()
+    const record = (result: Pick<AiCall, 'reply' | 'error'>) => {
+      const call = { provider: name, name: request.name, prompt, seconds: Math.round((Date.now() - started) / 100) / 10, ...result }
+      calls.push(call)
+      return call
+    }
     try {
       // Plain text rather than the JSON logger, so prompts are readable.
-      console.log(`\n--- Sent to ${name}: ${request.name} ---\n${request.instructions}\n\n${request.text}\n`)
-      const started = Date.now()
-      const reply = await PROVIDERS[name]!.ask(request)
-      const seconds = ((Date.now() - started) / 1000).toFixed(1)
+      console.log(`\n--- Sent to ${name}: ${request.name} ---\n${prompt}\n`)
+      const reply = await PROVIDERS[name]!.ask(request).catch((err: unknown) => {
+        record({ error: err instanceof Error ? err.message : String(err) })
+        throw err
+      })
+      const { seconds } = record({ reply })
       console.log(`--- Reply from ${name}: ${request.name} (${seconds}s) ---\n${JSON.stringify(reply, null, 2)}\n`)
       return read(reply)
     } catch (err) {

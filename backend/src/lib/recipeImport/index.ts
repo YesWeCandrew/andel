@@ -1,5 +1,5 @@
 // src/lib/recipeImport/index.ts
-import type { RecipeDraft } from '../../../../shared/recipe.ts'
+import type { AiCall, RecipeDraft } from '../../../../shared/recipe.ts'
 import type { AiLog } from './ai.ts'
 import { ImportError } from './errors.ts'
 import { matchProducts } from './matchProducts.ts'
@@ -39,16 +39,16 @@ export function trimPageText(text: string): string {
   return text.slice(start, start + MAX_TEXT_LENGTH)
 }
 
-export async function importRecipe(input: string, known: KnownProduct[], log: AiLog): Promise<RecipeDraft> {
-  const draft = await readRecipe(input, log)
-  return { ...draft, recipe: await matchProducts(draft.recipe, known, log) }
+export async function importRecipe(input: string, known: KnownProduct[], log: AiLog, calls: AiCall[] = []): Promise<RecipeDraft> {
+  const draft = await readRecipe(input, log, calls)
+  return { ...draft, recipe: await matchProducts(draft.recipe, known, log, calls) }
 }
 
-async function readRecipe(input: string, log: AiLog): Promise<RecipeDraft> {
+async function readRecipe(input: string, log: AiLog, calls: AiCall[]): Promise<RecipeDraft> {
   const link = findLink(input)
   if (!link) {
     if (input.length > MAX_TEXT_LENGTH) throw new ImportError('That text is too long. Paste just the recipe itself.')
-    return { recipe: await parseRecipeText(input, log), photo_url: null }
+    return { recipe: await parseRecipeText(input, log, calls), photo_url: null }
   }
 
   const file = await safeFetch(link, { accept: 'text/html,application/xhtml+xml', maxBytes: MAX_PAGE_BYTES })
@@ -62,6 +62,6 @@ async function readRecipe(input: string, log: AiLog): Promise<RecipeDraft> {
   }
 
   const page = readRecipePage(html, file.url)
-  const recipe = page.recipe ?? await parseRecipeText(trimPageText(page.text), log)
+  const recipe = page.recipe ?? await parseRecipeText(trimPageText(page.text), log, calls)
   return { recipe, photo_url: page.photoUrl }
 }

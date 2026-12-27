@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { recipeApi } from '../api/recipe'
 import type { CreateRecipeInput } from '../api/recipe'
+import { logAiCalls } from '../lib/aiLog'
 import { getErrorMessage } from '../lib/errors'
 
 const POLL_MS = 1500
@@ -34,6 +35,7 @@ export function useRecipeImport(onImported: (recipe: CreateRecipeInput, photo: F
         const { id } = await recipeApi.startImport(input)
 
         let failedPolls = 0
+        let loggedCalls = 0
         while (mounted.current) {
           await wait(POLL_MS)
           let job
@@ -44,6 +46,10 @@ export function useRecipeImport(onImported: (recipe: CreateRecipeInput, photo: F
             if (err instanceof ApiError || ++failedPolls >= MAX_FAILED_POLLS) throw err
             continue
           }
+
+          logAiCalls(job.ai_calls.slice(loggedCalls))
+          loggedCalls = job.ai_calls.length
+          if (job.status !== 'pending' && loggedCalls === 0) console.log('AI: not needed for this import')
 
           if (job.status === 'failed') throw new Error(job.error)
           if (job.status === 'done') {

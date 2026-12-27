@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, test } from 'node:test'
+import type { AiCall } from '../../shared/recipe.ts'
 import { MAX_TEXT_LENGTH, findLink, trimPageText } from '../src/lib/recipeImport/index.ts'
 import { ImportError } from '../src/lib/recipeImport/errors.ts'
 import { readRecipePage } from '../src/lib/recipeImport/page.ts'
@@ -136,7 +137,10 @@ test('uses Ollama first', async () => {
 test('falls back to Mistral when Ollama fails', async () => {
   await withFakeAi(530, async (base, requests) => {
     Object.assign(process.env, { OLLAMA_URL: base, MISTRAL_API_KEY: 'k', MISTRAL_URL: base })
-    assert.equal((await parseRecipeText('soup', () => {})).name, 'Soup')
+    const calls: AiCall[] = []
+    assert.equal((await parseRecipeText('soup', () => {}, calls)).name, 'Soup')
+    assert.deepEqual(calls.map((call) => [call.provider, Boolean(call.reply), /530/.test(call.error ?? '')]), [['ollama', false, true], ['mistral', true, false]])
+    assert.match(calls[1]!.prompt, /soup$/)
     assert.deepEqual(requests.map((r) => r.url), ['/api/chat', '/v1/chat/completions'])
     const { headers, body } = requests[1]!
     assert.equal(headers.authorization, 'Bearer k')
