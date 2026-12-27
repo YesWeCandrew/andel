@@ -71,13 +71,19 @@ Each AI provider is on when its variable is set. They're tried in order until on
 | Variable | Purpose |
 |---|---|
 | `OLLAMA_URL` | Turns on Ollama, e.g. `http://localhost:11434` |
-| `OLLAMA_MODEL` | Defaults to `llama3.1:8b` |
+| `OLLAMA_MODEL` | Defaults to `ministral-3:8b` |
 | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | Cloudflare Access service token, sent with Ollama requests |
-| `ANTHROPIC_API_KEY` | Turns on Anthropic |
-| `ANTHROPIC_MODEL` | Defaults to `claude-haiku-5-5` |
-| `RECIPE_AI_ORDER` | Defaults to `ollama,anthropic` |
+| `MISTRAL_API_KEY` | Turns on Mistral's API |
+| `MISTRAL_MODEL` | Defaults to `mistral-small-latest` |
+| `RECIPE_AI_ORDER` | Defaults to `ollama,mistral` |
 
 Locally: `OLLAMA_URL=http://localhost:11434 npm run dev` (from `backend/`).
+
+### Matching products
+
+Ingredients are then lined up with the products used in at least two recipes, so "eggplant" becomes "Aubergine" if that's the usual name. This runs for links too. The AI is sent those product names and says which is the same thing; without an AI, only matching names and plurals are found. The recipe's own word is kept in the ingredient's note.
+
+Amounts are then put in the product's most common unit by `matchProducts.ts`, not the AI: "1 tsp salt" becomes 5 ml. A pinch, a handful or no amount at all becomes the product's middle amount. Anything that can't be converted exactly, such as cups to grams, is left alone.
 
 ### Export and import files
 
@@ -112,10 +118,10 @@ Only `name`, and each ingredient's `product`, are required.
    ```
 6. Set the secrets (this restarts the app):
    ```
-   fly secrets set OLLAMA_URL='https://ollama.example.com' CF_ACCESS_CLIENT_ID='...' CF_ACCESS_CLIENT_SECRET='...' ANTHROPIC_API_KEY='...'
+   fly secrets set OLLAMA_URL='https://ollama.example.com' CF_ACCESS_CLIENT_ID='...' CF_ACCESS_CLIENT_SECRET='...' MISTRAL_API_KEY='...'
    ```
 
-The Mac mini has to be awake to answer. When it isn't, imports use Anthropic.
+The Mac mini has to be awake to answer. When it isn't, imports use Mistral.
 
 ## Weather
 

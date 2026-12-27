@@ -1,6 +1,9 @@
 // src/lib/recipeImport/index.ts
 import type { RecipeDraft } from '../../../../shared/recipe.ts'
+import type { AiLog } from './ai.ts'
 import { ImportError } from './errors.ts'
+import { matchProducts } from './matchProducts.ts'
+import type { KnownProduct } from './matchProducts.ts'
 import { readRecipePage } from './page.ts'
 import { parseRecipeText } from './parseText.ts'
 import { safeFetch } from './safeFetch.ts'
@@ -36,7 +39,12 @@ export function trimPageText(text: string): string {
   return text.slice(start, start + MAX_TEXT_LENGTH)
 }
 
-export async function importRecipe(input: string, log: (err: unknown, message: string) => void): Promise<RecipeDraft> {
+export async function importRecipe(input: string, known: KnownProduct[], log: AiLog): Promise<RecipeDraft> {
+  const draft = await readRecipe(input, log)
+  return { ...draft, recipe: await matchProducts(draft.recipe, known, log) }
+}
+
+async function readRecipe(input: string, log: AiLog): Promise<RecipeDraft> {
   const link = findLink(input)
   if (!link) {
     if (input.length > MAX_TEXT_LENGTH) throw new ImportError('That text is too long. Paste just the recipe itself.')

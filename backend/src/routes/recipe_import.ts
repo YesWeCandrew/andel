@@ -2,6 +2,7 @@
 import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import { ImportError, importRecipe, safeFetch } from '../lib/recipeImport/index.ts'
+import { getKnownProducts } from '../lib/knownProducts.ts'
 import { MAX_PHOTO_BYTES } from '../lib/uploads.ts'
 import type { ImportRecipeInput, RecipeImportStatus } from '../../../shared/recipe.ts'
 
@@ -28,7 +29,8 @@ export async function recipeImportRoutes(app: FastifyInstance) {
 
     const id = randomUUID()
     jobs.set(id, { status: 'pending' })
-    importRecipe(input, (err, message) => request.log.warn({ err }, message))
+    getKnownProducts()
+      .then((known) => importRecipe(input, known, (err, message) => request.log.warn({ err }, message)))
       .then((draft) => jobs.set(id, { status: 'done', draft }))
       .catch((err) => {
         request.log.warn({ err }, 'Recipe import failed')

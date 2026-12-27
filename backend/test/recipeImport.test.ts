@@ -94,10 +94,12 @@ test('checks and tidies model output', () => {
   assert.throws(() => toRecipeInput({ is_recipe: false }), ImportError)
 })
 
-const ENV_KEYS = ['OLLAMA_URL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'CF_ACCESS_CLIENT_ID', 'CF_ACCESS_CLIENT_SECRET', 'RECIPE_AI_ORDER']
+const ENV_KEYS = ['OLLAMA_URL', 'MISTRAL_API_KEY', 'MISTRAL_URL', 'MISTRAL_MODEL', 'CF_ACCESS_CLIENT_ID', 'CF_ACCESS_CLIENT_SECRET', 'RECIPE_AI_ORDER']
 afterEach(() => ENV_KEYS.forEach((key) => delete process.env[key]))
 
 const REPLY = JSON.stringify({ is_recipe: true, name: 'Soup', description: '', servings: 2, ingredients: ['1 leek'], steps: ['Boil.'] })
+
+const mistral: { finish: string; content: unknown } = { finish: 'stop', content: REPLY }
 
 /** Stands in for both AI services, recording the requests it gets. */
 async function withFakeAi(ollamaStatus: number, run: (base: string, requests: { url: string; headers: Record<string, unknown>; body: any }[]) => Promise<void>) {
@@ -114,7 +116,7 @@ async function withFakeAi(ollamaStatus: number, run: (base: string, requests: { 
       setTimeout(() => response.end(lines.slice(25)), 20)
     } else {
       response.writeHead(200, { 'content-type': 'application/json' })
-      response.end(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', model: 'x', stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: REPLY }], usage: { input_tokens: 1, output_tokens: 1 } }))
+      response.end(JSON.stringify({ choices: [{ index: 0, finish_reason: mistral.finish, message: { role: 'assistant', content: mistral.content } }] }))
     }
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -127,20 +129,35 @@ async function withFakeAi(ollamaStatus: number, run: (base: string, requests: { 
 
 test('uses Ollama first, through Cloudflare Access', async () => {
   await withFakeAi(200, async (base, requests) => {
-    Object.assign(process.env, { OLLAMA_URL: base, ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: base, CF_ACCESS_CLIENT_ID: 'id', CF_ACCESS_CLIENT_SECRET: 'secret' })
+    Object.assign(process.env, { OLLAMA_URL: base, MISTRAL_API_KEY: 'k', MISTRAL_URL: base, CF_ACCESS_CLIENT_ID: 'id', CF_ACCESS_CLIENT_SECRET: 'secret' })
     assert.equal((await parseRecipeText('soup', () => {})).name, 'Soup')
     assert.deepEqual(requests.map((r) => r.url), ['/api/chat'])
     assert.equal(requests[0]!.headers['cf-access-client-id'], 'id')
   })
 })
 
-test('falls back to Anthropic when Ollama fails', async () => {
+test('falls back to Mistral when Ollama fails', async () => {
   await withFakeAi(530, async (base, requests) => {
-    Object.assign(process.env, { OLLAMA_URL: base, ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: base })
+    Object.assign(process.env, { OLLAMA_URL: base, MISTRAL_API_KEY: 'k', MISTRAL_URL: base })
     assert.equal((await parseRecipeText('soup', () => {})).name, 'Soup')
-    assert.deepEqual(requests.map((r) => r.url.split('?')[0]), ['/api/chat', '/v1/messages'])
-    assert.equal(requests[1]!.body.model, 'claude-haiku-5-5')
-    assert.equal(requests[1]!.body.output_config.format.type, 'json_schema')
+    assert.deepEqual(requests.map((r) => r.url), ['/api/chat', '/v1/chat/completions'])
+    const { headers, body } = requests[1]!
+    assert.equal(headers.authorization, 'Bearer k')
+    assert.equal(body.model, 'mistral-small-latest')
+    assert.equal(body.reasoning_effort, 'none')
+    assert.equal(body.response_format.json_schema.strict, true)
+    assert.ok(body.response_format.json_schema.schema.properties.ingredients)
+  })
+})
+
+test('reads a chunked Mistral reply and refuses a cut-off one', async (t) => {
+  t.after(() => Object.assign(mistral, { finish: 'stop', content: REPLY }))
+  await withFakeAi(200, async (base) => {
+    Object.assign(process.env, { MISTRAL_API_KEY: 'k', MISTRAL_URL: base })
+    mistral.content = [{ type: 'thinking', thinking: [{ type: 'text', text: 'hm' }] }, { type: 'text', text: REPLY }]
+    assert.equal((await parseRecipeText('soup', () => {})).name, 'Soup')
+    mistral.finish = 'length'
+    await assert.rejects(parseRecipeText('soup', () => {}), /isn't available/)
   })
 })
 

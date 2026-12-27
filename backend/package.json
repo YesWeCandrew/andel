@@ -19,7 +19,6 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
     "@fastify/cookie": "^11.1.2",
     "@fastify/multipart": "^9.4.0",
     "@fastify/session": "^11.1.2",
