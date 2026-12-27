@@ -1,4 +1,5 @@
-import { Xmark } from 'iconoir-react'
+import { useSortable } from '@dnd-kit/sortable'
+import { Menu, Xmark } from 'iconoir-react'
 import type { ProductSuggestion, Unit } from '../../api/shoppingList'
 import { useProductAutocomplete } from '../../hooks/useProductAutocomplete'
 import { UnitSelect } from '../shared/UnitSelect'
@@ -12,17 +13,20 @@ export interface RecipeIngredientRowValue {
 }
 
 interface RecipeIngredientFieldProps {
+  /** Identifies the row to the sortable list it sits in. */
+  id: string
   value: RecipeIngredientRowValue
   units: Unit[]
   onChange: (patch: Partial<RecipeIngredientRowValue>) => void
   onRemove: () => void
-  removable: boolean
 }
 
 // A single ingredient row — product autocomplete (same find-or-create-by-name
 // UX as ShoppingListForm's product field) plus quantity/unit and a remove
-// button. Used as a repeatable row inside RecipeForm.
-export function RecipeIngredientField({ value, units, onChange, onRemove, removable }: RecipeIngredientFieldProps) {
+// button, and a handle to drag it into a different order. Used as a repeatable
+// row inside RecipeForm. On narrow screens the fields stack (see the CSS).
+export function RecipeIngredientField({ id, value, units, onChange, onRemove }: RecipeIngredientFieldProps) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id })
   const { suggestions, suggestionsOpen, open, close, scheduleClose } = useProductAutocomplete(value.product)
 
   function selectSuggestion(suggestion: ProductSuggestion) {
@@ -35,7 +39,22 @@ export function RecipeIngredientField({ value, units, onChange, onRemove, remova
   }
 
   return (
-    <div className={styles.row}>
+    <div
+      ref={setNodeRef}
+      className={`${styles.row} ${isDragging ? styles.dragging : ''}`}
+      style={{ transform: transform ? `translateY(${transform.y}px)` : undefined, transition }}
+    >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        className={styles.handle}
+        {...attributes}
+        {...listeners}
+        aria-label="Reorder ingredient"
+      >
+        <Menu width={18} height={18} strokeWidth={2} />
+      </button>
+
       <div className={styles.autocomplete}>
         <input
           className={styles.productInput}
@@ -69,6 +88,7 @@ export function RecipeIngredientField({ value, units, onChange, onRemove, remova
 
       <input
         type="number"
+        inputMode="decimal"
         min={0}
         step="any"
         className={styles.quantityInput}
@@ -77,18 +97,20 @@ export function RecipeIngredientField({ value, units, onChange, onRemove, remova
         aria-label="Quantity"
       />
 
-      <UnitSelect
-        className={styles.unitInput}
-        value={value.unit}
-        units={units}
-        onChange={(unit) => onChange({ unit })}
-      />
+      <div className={styles.unit}>
+        <UnitSelect
+          className={styles.unitInput}
+          value={value.unit}
+          units={units}
+          onChange={(unit) => onChange({ unit })}
+        />
+      </div>
 
       <input
         className={styles.noteInput}
         value={value.note}
         onChange={(event) => onChange({ note: event.target.value })}
-        placeholder="notes"
+        placeholder="Notes"
         autoComplete="off"
         aria-label="Notes"
       />
@@ -97,7 +119,6 @@ export function RecipeIngredientField({ value, units, onChange, onRemove, remova
         type="button"
         className={styles.removeButton}
         onClick={onRemove}
-        disabled={!removable}
         aria-label="Remove ingredient"
       >
         <Xmark width={16} height={16} strokeWidth={2} />

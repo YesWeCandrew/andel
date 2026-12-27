@@ -44,6 +44,18 @@ export function formatDayLabel(iso: string, todayIso: string): string {
   })
 }
 
+/** "today" / "tomorrow" / "12 Dec", with the year when it isn't this one. */
+export function formatShortDate(iso: string, todayIso: string): string {
+  if (iso === todayIso) return 'today'
+  if (iso === addDaysISO(todayIso, 1)) return 'tomorrow'
+
+  return parseISODate(iso).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: iso.slice(0, 4) === todayIso.slice(0, 4) ? undefined : 'numeric',
+  })
+}
+
 /** "today" / "tomorrow" / "in 3 days" / "2 days ago", relative to now. */
 export function formatRelativeToNow(dateInput: string | Date, now: Date = new Date()): string {
   const date = startOfDay(new Date(dateInput))

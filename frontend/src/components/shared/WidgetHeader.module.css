@@ -20,6 +20,10 @@
   grid-template-areas: 'icon title count actions';
 }
 
+.tile {
+  padding: var(--space-4) var(--space-6) var(--space-3);
+}
+
 .clickable {
   cursor: pointer;
 }
@@ -34,6 +38,8 @@
   grid-area: title;
   margin: 0;
   min-width: 0;
+  /* Safari only has `overflow-wrap: anywhere` from 15.4. */
+  word-break: break-word;
   overflow-wrap: anywhere;
 }
 

@@ -16,7 +16,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+async function send(path: string, options?: RequestInit): Promise<Response> {
   // A FormData body needs the browser to set its own multipart boundary
   // header — setting Content-Type ourselves would break the upload.
   const isFormData = options?.body instanceof FormData
@@ -34,6 +34,12 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     throw new ApiError(body?.error ?? res.statusText, res.status)
   }
 
+  return res
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await send(path, options)
+
   if (res.status === 204) {
     return undefined as T
   }
@@ -41,8 +47,12 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return (await res.json()) as T
 }
 
+/** Full address of an endpoint, for links the browser follows itself. */
+export const apiUrl = (path: string) => `${BASE_URL}${path}`
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
+  getBlob: (path: string) => send(path).then((res) => res.blob()),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, {
       method: 'POST',

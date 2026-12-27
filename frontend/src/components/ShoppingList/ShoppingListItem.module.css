@@ -66,6 +66,11 @@
   filter: brightness(0.95);
 }
 
+.title {
+  max-width: 100%;
+  word-break: break-word;
+}
+
 .titleDone {
   color: var(--color-text-disabled);
   text-decoration: line-through;

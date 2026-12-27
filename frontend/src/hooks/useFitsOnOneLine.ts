@@ -6,7 +6,7 @@ import type { RefObject } from 'react'
  *
  * `oneLineClass` must lay the children out in one non-wrapping row. To
  * measure, the hook briefly adds that class, checks whether the last child
- * overflows the element's content box, then restores the element — all
+ * overflows the element's content box or any child overflows itself, then restores the element — all
  * synchronously, so the probe is never painted. Because it always measures
  * the one-line layout (never whatever fallback is currently showing), the
  * result can't flip-flop between the two.
@@ -28,7 +28,10 @@ export function useFitsOnOneLine(ref: RefObject<HTMLElement | null>, oneLineClas
     const contentRight =
       el.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth)
     // 1px of slack absorbs sub-pixel rounding when the row fits exactly.
-    const next = last.getBoundingClientRect().right <= contentRight + 1
+    const lastFits = last.getBoundingClientRect().right <= contentRight + 1
+    // A long title can be squeezed narrower than its text, which then runs
+    // underneath the buttons even though they're in the right place.
+    const next = lastFits && Array.from(el.children).every((child) => child.scrollWidth <= child.clientWidth + 1 || !(child instanceof HTMLElement))
     if (!hadClass) el.classList.remove(oneLineClass)
 
     setFits(next)

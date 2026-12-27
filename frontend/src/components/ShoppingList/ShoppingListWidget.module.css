@@ -17,10 +17,6 @@
   overflow-y: auto;
 }
 
-.seeAll {
-  composes: seeAll from '../shared/widget.module.css';
-}
-
 .empty {
   composes: empty from '../shared/widget.module.css';
 }

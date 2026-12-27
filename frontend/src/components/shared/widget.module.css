@@ -17,7 +17,7 @@
 
 .tile {
   width: 100%;
-  max-height: 420px;
+  min-height: 0;
 }
 
 .empty {
@@ -37,10 +37,14 @@
   width: 100%;
   background: none;
   border: none;
-  padding: var(--space-3) var(--space-6);
+  /* Keep in step with FOOTER_HEIGHT in useTileFit.ts. */
+  height: 41px;
+  padding: 0 var(--space-6);
   font-size: var(--text-sm);
   font-weight: var(--font-weight-medium);
   color: var(--color-accent);
+  flex: none;
+  margin-top: auto;
   border-top: 1px solid var(--color-border);
 }
 

@@ -51,6 +51,75 @@ Every URL (API, uploads and the frontend) is behind a single shared password, re
 - **Locking everyone out:** set a new password. The cookie is signed with the password, so every existing session is invalidated immediately.
 - **Local dev:** leave `APP_PASSWORD` unset to disable auth, or set it (e.g. `APP_PASSWORD=test npm run dev`) to try the flow. `docker compose` defaults it to `password`.
 
+## Tests
+
+```
+cd backend && npm test
+```
+
+Covers the ingredient parser, reading recipe pages, the AI fallback order and the checks on imported links. No network or AI service is needed.
+
+## Recipe import
+
+The new recipe form takes a link or pasted text and pre-fills itself. Nothing is saved until you press Save.
+
+- **Links** are read from the page's schema.org recipe data when it has any, which needs no AI.
+- **Text, and pages without that data**, go to an AI model. The model only picks out the parts of the recipe, copying each ingredient line as written.
+
+Each AI provider is on when its variable is set. They're tried in order until one works, and with neither set, links to most recipe sites still import.
+
+| Variable | Purpose |
+|---|---|
+| `OLLAMA_URL` | Turns on Ollama, e.g. `http://localhost:11434` |
+| `OLLAMA_MODEL` | Defaults to `ministral-3:8b` |
+| `MISTRAL_API_KEY` | Turns on Mistral's API |
+| `MISTRAL_MODEL` | Defaults to `mistral-5-nano` |
+| `MISTRAL_REASONING_EFFORT` | How much the model thinks first, if it lets you choose. Defaults to `none` for Mistral Small, and the model's own default otherwise |
+| `RECIPE_AI_ORDER` | Defaults to `ollama,mistral` |
+
+- **On the same machine as Ollama:** `OLLAMA_URL=http://localhost:11434 npm run dev` (from `backend/`).
+- **Anywhere else, including Fly:** use Mistral. In production, `fly secrets set MISTRAL_API_KEY='...'` (this restarts the app).
+
+Everything sent to the AI, and its reply, is printed in the backend's output (`fly logs` in production) and in the browser's console. API keys aren't.
+
+### Matching products
+
+Each ingredient line is then turned into a product, quantity and unit that fit what's already used. This runs for links too. The AI gets the full lines, plus the products used in at least two recipes and each one's most common unit, and every available unit, so "2 eggplants" can become 2 Aubergine. Lines that are already clear, such as "2 tsp paprika", skip the AI.
+
+`matchProducts.ts` checks the answers:
+
+- The product's usual unit decides which amount in the line counts: stock is measured in ml, so "1 stock pot, mixed with 400ml water" is 400 ml.
+- The AI can choose between the amounts in a line, but plain conversions are redone in code, and weight is never turned into volume.
+- An ingredient that isn't on the list becomes a new product, under the AI's name for it.
+- For a pinch, a handful or no amount, the AI's estimate is used, or the product's middle amount if it doesn't give one.
+- If an answer doesn't hold up, or there's no AI, the line is read by `shared/ingredientParser.ts` and matched by name.
+
+The recipe's own wording is kept in the note.
+
+### Export and import files
+
+The Export button on the recipes page saves every recipe to a JSON file, the one on a recipe's own page saves just that recipe, and Import adds recipes from one. Recipes whose name already exists are skipped. **Photos aren't included**, so this isn't a full backup.
+
+```json
+{
+  "recipes": [
+    {
+      "name": "Leek soup",
+      "description": "Warming",
+      "servings": 4,
+      "ingredients": [{ "product": "leeks", "quantity": 2, "unit": "", "note": "sliced" }],
+      "steps": "Chop.\n\nBoil."
+    }
+  ]
+}
+```
+
+Only `name`, and each ingredient's `product`, are required.
+
+## Weather
+
+The home screen shows London's weather from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). It needs no API key, and the backend caches it for 10 minutes. The location is set in `backend/src/lib/weather.ts`.
+
 ## Deploying (Fly.io)
 
 ```

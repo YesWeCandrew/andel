@@ -1,0 +1,95 @@
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.headerRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  word-break: break-word;
+}
+
+.closeButton {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+
+.closeButton:hover {
+  background: var(--color-surface-hover);
+}
+
+.days {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.day {
+  height: 46px;
+  background: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-medium);
+}
+
+.day:hover {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-border);
+}
+
+.day:disabled {
+  background: none;
+  border-color: var(--color-border);
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.other {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.other button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dateInput {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-on-surface-border);
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-3);
+  font-size: var(--text-base);
+  color: var(--color-text);
+  outline: none;
+}
+
+.dateInput:focus {
+  border-color: var(--color-accent);
+}
+
+.error {
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+}

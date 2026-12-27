@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Cart, CheckCircle, CheckCircleSolid } from 'iconoir-react'
 import { useShoppingList } from '../../hooks/useShoppingList'
 import { ShoppingListItem } from './ShoppingListItem'
 import { ShoppingListForm } from './ShoppingListForm'
 import type { ShoppingListFormValues } from './ShoppingListForm'
+import { MAX_FITTED_ROWS, useTileFit } from '../../hooks/useTileFit'
 import { usePageTitle } from '../../hooks/usePageTitle'
 import { useGoBack } from '../../hooks/useGoBack'
 import { getErrorMessage } from '../../lib/errors'
 import { WidgetHeader } from '../shared/WidgetHeader'
+import { ShowMore } from '../shared/ShowMore'
 import { NewButton } from '../shared/NewButton'
 import { FormOverlay } from '../shared/FormOverlay'
 import styles from './ShoppingListWidget.module.css'
@@ -21,11 +23,11 @@ interface ShoppingListWidgetProps {
   variant?: 'tile' | 'full'
   /** Called when a tile-variant widget wants to become the full view. */
   onExpand?: () => void
-  /** How many rows to show before offering "see all" in tile mode. */
+  /** How many rows to show in tile mode. Leave out to show as many as fit. */
   maxTileItems?: number
 }
 
-export function ShoppingListWidget({ variant = 'full', onExpand, maxTileItems = 3 }: ShoppingListWidgetProps) {
+export function ShoppingListWidget({ variant = 'full', onExpand, maxTileItems }: ShoppingListWidgetProps) {
   const { items, units, loading, error, create, update, complete, remove } = useShoppingList()
   const navigate = useNavigate()
   const goBack = useGoBack()
@@ -63,7 +65,12 @@ export function ShoppingListWidget({ variant = 'full', onExpand, maxTileItems = 
   const activeItems = useMemo(() => items.filter((i) => i.active), [items])
   const completedItems = useMemo(() => items.filter((i) => !i.active), [items])
   const baseItems = showCompleted ? completedItems : activeItems
-  const visibleItems = isTile ? baseItems.slice(0, maxTileItems) : baseItems
+  const visibleItems = isTile ? baseItems.slice(0, maxTileItems ?? MAX_FITTED_ROWS) : baseItems
+
+  const listRef = useRef<HTMLUListElement>(null)
+  const fitToTile = isTile && maxTileItems === undefined
+  const fitting = useTileFit(listRef, baseItems.length, fitToTile)
+  const hiddenCount = baseItems.length - (fitToTile ? fitting : visibleItems.length)
 
   function openCreateForm() {
     setFormError(null)
@@ -168,7 +175,7 @@ export function ShoppingListWidget({ variant = 'full', onExpand, maxTileItems = 
           {showCompleted ? 'Nothing bought yet.' : 'The shopping list is empty.'}
         </p>
       ) : (
-        <ul className={styles.list}>
+        <ul ref={listRef} className={styles.list}>
           {visibleItems.map((item) => (
             <ShoppingListItem
               key={item.id}
@@ -181,11 +188,7 @@ export function ShoppingListWidget({ variant = 'full', onExpand, maxTileItems = 
         </ul>
       )}
 
-      {isTile && baseItems.length > maxTileItems && (
-        <button type="button" className={styles.seeAll} onClick={onExpand}>
-          See {baseItems.length - maxTileItems} other items
-        </button>
-      )}
+      {isTile && !loading && <ShowMore count={hiddenCount} noun={['item', 'items']} onClick={onExpand} />}
 
       {formOpen && (
         <FormOverlay onClose={closeForm}>

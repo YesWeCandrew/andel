@@ -1,15 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Calendar } from 'iconoir-react'
-import {
-  DndContext,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core'
+import { DndContext, closestCenter } from '@dnd-kit/core'
 import type { DragEndEvent, DragOverEvent } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
+import type { MealPlanEntry } from '../../api/mealplan'
+import { useDragSensors } from '../../hooks/useDragSensors'
+import { useTileFit } from '../../hooks/useTileFit'
 import { useMealPlan } from '../../hooks/useMealPlan'
 import { usePageTitle } from '../../hooks/usePageTitle'
 import { addDaysISO, formatDayLabel, toISODate } from './mealPlanHelpers'
@@ -18,24 +15,30 @@ import { MealPlanAddForm } from './MealPlanAddForm'
 import { getErrorMessage } from '../../lib/errors'
 import { WidgetHeader } from '../shared/WidgetHeader'
 import { FormOverlay } from '../shared/FormOverlay'
+import { ShowMore } from '../shared/ShowMore'
+import { DayPicker } from '../shared/DayPicker'
 import styles from './MealPlanWidget.module.css'
 
-const TILE_DAYS = 3
+const TILE_DAYS = 7
 const INITIAL_DAYS = 14
 // How many days each "See more" row loads, in either direction.
 const PAGE_DAYS = 7
+// Long enough that scrolling the plan with a finger doesn't pick up a card.
+const LONG_PRESS_MS = 250
 
 interface MealPlanWidgetProps {
   /**
    * 'full' renders the standalone app view; 'tile' renders a compact card
-   * meant to sit on the dashboard, showing only today/tomorrow/day-after.
+   * meant to sit on the dashboard, showing the next few days.
    */
   variant?: 'tile' | 'full'
   /** Called when a tile-variant widget wants to become the full view. */
   onExpand?: () => void
+  /** How many days to show in tile mode. Leave out to show as many as fit. */
+  maxTileItems?: number
 }
 
-export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetProps) {
+export function MealPlanWidget({ variant = 'full', onExpand, maxTileItems }: MealPlanWidgetProps) {
   const navigate = useNavigate()
   const isTile = variant === 'tile'
   usePageTitle(isTile ? undefined : 'Meal planner')
@@ -49,7 +52,7 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
   const startIso = useMemo(() => addDaysISO(todayIso, -daysBefore), [todayIso, daysBefore])
   const endIso = useMemo(() => addDaysISO(todayIso, visibleDayCount - 1), [todayIso, visibleDayCount])
 
-  const { entries, loading, error, create, remove, reorder } = useMealPlan(startIso, endIso)
+  const { entries, loading, error, create, remove, reorder, moveToDay } = useMealPlan(startIso, endIso)
 
   // Every mutation and every "See more" page-in re-triggers `loading`
   // (useMealPlan refetches the whole range rather than patching locally), so
@@ -89,7 +92,11 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
   const [addSubmitting, setAddSubmitting] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }))
+  const [movingEntry, setMovingEntry] = useState<MealPlanEntry | null>(null)
+  const [moveSubmitting, setMoveSubmitting] = useState(false)
+  const [moveError, setMoveError] = useState<string | null>(null)
+
+  const sensors = useDragSensors(LONG_PRESS_MS)
 
   function findContainer(id: string | number): string | undefined {
     if (typeof id === 'string' && id.startsWith(DAY_CONTAINER_PREFIX)) {
@@ -164,6 +171,25 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
     }
   }
 
+  function closeMove() {
+    setMovingEntry(null)
+    setMoveError(null)
+  }
+
+  async function handleMove(date: string) {
+    if (!movingEntry) return
+    setMoveSubmitting(true)
+    setMoveError(null)
+    try {
+      await moveToDay(movingEntry.id, date)
+      closeMove()
+    } catch (err) {
+      setMoveError(getErrorMessage(err, 'Something went wrong, please try again'))
+    } finally {
+      setMoveSubmitting(false)
+    }
+  }
+
   async function handleSelectRecipe(recipeId: number) {
     if (!addingDate) return
     setAddSubmitting(true)
@@ -222,6 +248,26 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
   // past an end of the list with nowhere further to go. The full view scrolls
   // with the page, so both the window and the list itself must be at that
   // end. Listeners sit on the window so the gesture counts wherever it lands.
+  const fitToTile = isTile && maxTileItems === undefined
+  const [dragging, setDragging] = useState(false)
+  const shownDays = isTile ? days.slice(0, maxTileItems) : days
+
+  // In a fitted tile each day's heading and each of its meals is a row, so a
+  // busy day can be cut short rather than having to fit whole.
+  const rowCount = shownDays.reduce((count, day) => count + 1 + (columns[day]?.length ?? 0), 0)
+  const fittingRows = useTileFit(listRef, rowCount, fitToTile, dragging)
+  const visibleDays = new Set<string>()
+  let visibleMeals = 0
+  let row = 0
+  for (const day of shownDays) {
+    if (row < fittingRows) visibleDays.add(day)
+    const meals = columns[day]?.length ?? 0
+    visibleMeals += Math.max(0, Math.min(meals, fittingRows - row - 1))
+    row += 1 + meals
+  }
+  const hiddenMeals = entries.length - visibleMeals
+  const hiddenDays = days.length - visibleDays.size
+
   const [showPastMore, setShowPastMore] = useState(false)
   const [showFutureMore, setShowFutureMore] = useState(false)
   const futureMoreRef = useRef<HTMLButtonElement>(null)
@@ -306,8 +352,16 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
+          onDragStart={() => setDragging(true)}
           onDragOver={handleDragOver}
-          onDragEnd={handleDragEnd}
+          onDragEnd={(event) => {
+            setDragging(false)
+            handleDragEnd(event)
+          }}
+          onDragCancel={() => {
+            setDragging(false)
+            setDragOverride(null)
+          }}
         >
           <div ref={listRef} className={styles.list}>
             {showPastMore && (
@@ -315,7 +369,7 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
                 See more?
               </button>
             )}
-            {days.map((day) => (
+            {shownDays.map((day) => (
               <div key={day} data-day={day}>
                 <MealPlanDay
                   date={day}
@@ -323,7 +377,10 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
                   entries={(columns[day] ?? []).map((id) => entriesById.get(id)).filter((e) => e != null)}
                   onOpenRecipe={openRecipe}
                   onRemove={handleRemove}
+                  onMove={setMovingEntry}
                   onAdd={setAddingDate}
+                  compact={isTile}
+                  hidden={!visibleDays.has(day)}
                 />
               </div>
             ))}
@@ -336,10 +393,23 @@ export function MealPlanWidget({ variant = 'full', onExpand }: MealPlanWidgetPro
         </DndContext>
       )}
 
-      {isTile && (
-        <button type="button" className={styles.seeAll} onClick={onExpand}>
-          See more
-        </button>
+      {isTile && hasLoadedOnce && (
+        <ShowMore
+          count={hiddenMeals || hiddenDays}
+          noun={hiddenMeals ? ['meal', 'meals'] : ['day', 'days']}
+          onClick={onExpand}
+        />
+      )}
+
+      {movingEntry && (
+        <DayPicker
+          title={`Move ${movingEntry.recipe?.name ?? movingEntry.note}`}
+          currentDate={movingEntry.date}
+          onPick={handleMove}
+          onClose={closeMove}
+          submitting={moveSubmitting}
+          error={moveError}
+        />
       )}
 
       {addingDate && (

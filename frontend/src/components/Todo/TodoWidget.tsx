@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CheckCircle, CheckCircleSolid } from 'iconoir-react'
 import { useTodos } from '../../hooks/useTodos'
 import { TodoItem } from './TodoItem'
 import { TodoForm } from './TodoForm'
+import { MAX_FITTED_ROWS, useTileFit } from '../../hooks/useTileFit'
 import { usePageTitle } from '../../hooks/usePageTitle'
 import { useGoBack } from '../../hooks/useGoBack'
 import { getLastCompletedMap, getTodoStatus } from './todoHelpers'
 import { getErrorMessage } from '../../lib/errors'
 import { WidgetHeader } from '../shared/WidgetHeader'
+import { ShowMore } from '../shared/ShowMore'
 import { NewButton } from '../shared/NewButton'
 import { FormOverlay } from '../shared/FormOverlay'
 import type { UpsertTodoInput } from '../../api/todos'
@@ -23,11 +25,11 @@ interface TodoWidgetProps {
   variant?: 'tile' | 'full'
   /** Called when a tile-variant widget wants to become the full view. */
   onExpand?: () => void
-  /** How many rows to show before offering "see all" in tile mode. */
+  /** How many rows to show in tile mode. Leave out to show as many as fit. */
   maxTileItems?: number
 }
 
-export function TodoWidget({ variant = 'full', onExpand, maxTileItems = 3 }: TodoWidgetProps) {
+export function TodoWidget({ variant = 'full', onExpand, maxTileItems }: TodoWidgetProps) {
   const { todos, logs, loading, error, create, update, complete, remove } = useTodos()
   const navigate = useNavigate()
   const goBack = useGoBack()
@@ -65,7 +67,12 @@ export function TodoWidget({ variant = 'full', onExpand, maxTileItems = 3 }: Tod
   const activeTodos = useMemo(() => todos.filter((t) => t.active), [todos])
   const completedTodos = useMemo(() => todos.filter((t) => !t.active), [todos])
   const baseTodos = showCompleted ? completedTodos : activeTodos
-  const visibleTodos = isTile ? baseTodos.slice(0, maxTileItems) : baseTodos
+  const visibleTodos = isTile ? baseTodos.slice(0, maxTileItems ?? MAX_FITTED_ROWS) : baseTodos
+
+  const listRef = useRef<HTMLUListElement>(null)
+  const fitToTile = isTile && maxTileItems === undefined
+  const fitting = useTileFit(listRef, baseTodos.length, fitToTile)
+  const hiddenCount = baseTodos.length - (fitToTile ? fitting : visibleTodos.length)
 
   const dueCount = useMemo(
     () =>
@@ -179,7 +186,7 @@ export function TodoWidget({ variant = 'full', onExpand, maxTileItems = 3 }: Tod
           {showCompleted ? 'No completed to-dos yet.' : 'Nothing due — enjoy the free time.'}
         </p>
       ) : (
-        <ul className={styles.list}>
+        <ul ref={listRef} className={styles.list}>
           {visibleTodos.map((todo) => (
             <TodoItem
               key={todo.id}
@@ -194,11 +201,7 @@ export function TodoWidget({ variant = 'full', onExpand, maxTileItems = 3 }: Tod
         </ul>
       )}
 
-      {isTile && baseTodos.length > maxTileItems && (
-        <button type="button" className={styles.seeAll} onClick={onExpand}>
-          See {baseTodos.length - maxTileItems} more to-dos
-        </button>
-      )}
+      {isTile && !loading && <ShowMore count={hiddenCount} noun={['to-do', 'to-dos']} onClick={onExpand} />}
 
       {formOpen && (
         <FormOverlay onClose={closeForm}>

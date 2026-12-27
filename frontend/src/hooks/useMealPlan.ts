@@ -34,5 +34,15 @@ export function useMealPlan(start: string, end: string) {
     [refresh],
   )
 
-  return { entries, loading, error, refresh, create, remove, reorder }
+  const moveToDay = useCallback(
+    async (id: number, date: string) => {
+      // Fetched rather than taken from `entries`, as the day may not be loaded.
+      const existing = await mealPlanApi.list(date, date)
+      await mealPlanApi.reorder(date, [...existing.map((entry) => entry.id), id])
+      await refresh()
+    },
+    [refresh],
+  )
+
+  return { entries, loading, error, refresh, create, remove, reorder, moveToDay }
 }
