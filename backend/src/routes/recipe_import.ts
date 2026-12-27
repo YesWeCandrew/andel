@@ -43,8 +43,9 @@ export async function recipeImportRoutes(app: FastifyInstance) {
     return { id }
   })
 
-  // GET /recipe_import/:id — where an import has got to.
-  app.get('/recipe_import/:id', async (request, reply) => {
+  // GET /recipe_import/:id — where an import has got to. Polled, so requests
+  // aren't logged: they'd bury what ai.ts prints.
+  app.get('/recipe_import/:id', { logLevel: 'warn' }, async (request, reply) => {
     const { id } = request.params as { id: string }
     const job = jobs.get(id)
     if (!job) {
