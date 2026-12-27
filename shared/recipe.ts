@@ -91,3 +91,14 @@ export type RecipeImportStatus =
   | { status: 'pending' }
   | { status: 'done'; draft: RecipeDraft }
   | { status: 'failed'; error: string }
+
+/** A recipe export file. Each recipe has the same shape as one being created, so exports import as they are. */
+export interface RecipeFile {
+  recipes: CreateRecipeInput[]
+}
+
+export interface ImportRecipeFileResult {
+  imported: number
+  /** Recipes left out because one with the same name already exists. */
+  skipped: number
+}

@@ -47,6 +47,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return (await res.json()) as T
 }
 
+/** Full address of an endpoint, for links the browser follows itself. */
+export const apiUrl = (path: string) => `${BASE_URL}${path}`
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
   getBlob: (path: string) => send(path).then((res) => res.blob()),

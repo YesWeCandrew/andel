@@ -79,6 +79,26 @@ Each AI provider is on when its variable is set. They're tried in order until on
 
 Locally: `OLLAMA_URL=http://localhost:11434 npm run dev` (from `backend/`).
 
+### Export and import files
+
+The Export button on the recipes page saves every recipe to a JSON file, and Import adds recipes from one. Recipes whose name already exists are skipped. **Photos aren't included**, so this isn't a full backup.
+
+```json
+{
+  "recipes": [
+    {
+      "name": "Leek soup",
+      "description": "Warming",
+      "servings": 4,
+      "ingredients": [{ "product": "leeks", "quantity": 2, "unit": "", "note": "sliced" }],
+      "steps": "Chop.\n\nBoil."
+    }
+  ]
+}
+```
+
+Only `name`, and each ingredient's `product`, are required.
+
 ### Connecting production to Ollama on the Mac mini
 
 1. Install the connector: `brew install cloudflared`.
@@ -96,6 +116,10 @@ Locally: `OLLAMA_URL=http://localhost:11434 npm run dev` (from `backend/`).
    ```
 
 The Mac mini has to be awake to answer. When it isn't, imports use Anthropic.
+
+## Weather
+
+The home screen shows London's weather from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). It needs no API key, and the backend caches it for 10 minutes. The location is set in `backend/src/lib/weather.ts`.
 
 ## Deploying (Fly.io)
 

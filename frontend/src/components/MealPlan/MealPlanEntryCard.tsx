@@ -39,7 +39,7 @@ export function MealPlanEntryCard({ entry, onOpen, onRemove, onMove }: MealPlanE
   }
 
   return (
-    <div ref={cardRef} style={style} className={styles.card} {...attributes} {...listeners}>
+    <div ref={cardRef} data-fit-row="" style={style} className={styles.card} {...attributes} {...listeners}>
       <button
         type="button"
         className={styles.body}

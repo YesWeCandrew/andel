@@ -1,7 +1,8 @@
-import { api } from './client'
+import { api, apiUrl } from './client'
 import type { ShoppingListItem } from './shoppingList'
 import type {
   CreateRecipeInput,
+  ImportRecipeFileResult,
   Recipe,
   RecipeImportStatus,
   RecipeSummary,
@@ -26,6 +27,8 @@ export const recipeApi = {
     api.post<ShoppingListItem>(`/recipes/${recipeId}/ingredients/${ingredientId}/add-to-list`, { quantity }),
   addAllToList: (recipeId: number, ingredients: { ingredientId: number; quantity: number }[]) =>
     api.post<ShoppingListItem[]>(`/recipes/${recipeId}/add-all-to-list`, { ingredients }),
+  exportUrl: apiUrl('/recipes/export'),
+  importFile: (contents: unknown) => api.post<ImportRecipeFileResult>('/recipes/import', contents),
   startImport: (input: string) => api.post<{ id: string }>('/recipe_import', { input }),
   getImport: (importId: string) => api.get<RecipeImportStatus>(`/recipe_import/${importId}`),
   getImportPhoto: async (importId: string) => {

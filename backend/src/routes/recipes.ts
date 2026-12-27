@@ -12,13 +12,19 @@ import { findOrCreateProduct, findOrCreateUnit } from '../lib/productUnit.ts'
 import { addToShoppingList } from '../lib/shoppingListAdd.ts'
 import { MAX_PHOTO_BYTES, UPLOADS_DIR } from '../lib/uploads.ts'
 import { findOrNotFound } from '../lib/notFound.ts'
+import { RecipeFileError, readRecipeFile } from '../lib/recipeFile.ts'
 import type {
   AddAllRecipeIngredientsToListInput,
   AddRecipeIngredientToListInput,
   CreateRecipeInput,
+  ImportRecipeFileResult,
+  RecipeFile,
   RecipeIngredientInput,
   UpdateRecipeInput,
 } from '../../../shared/recipe.ts'
+
+// Thousands of recipes' worth: they're text only, at a few KB each.
+const MAX_IMPORT_BYTES = 10 * 1024 * 1024
 
 const ALLOWED_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const PHOTO_EXTENSION: Record<string, string> = {
@@ -77,6 +83,19 @@ async function replaceIngredients(recipeId: number, ingredients: RecipeIngredien
   }
 }
 
+async function createRecipe(input: CreateRecipeInput) {
+  const [created] = await db.insert(recipe).values({
+    name: input.name.trim(),
+    description: input.description?.trim() || null,
+    steps: input.steps?.trim() || null,
+    servings: input.servings ?? 1,
+    created_on: new Date(),
+  }).returning()
+
+  await replaceIngredients(created!.id, input.ingredients ?? [])
+  return created!.id
+}
+
 export async function recipeRoutes(app: FastifyInstance) {
 
   // GET /recipes — all recipes, summary shape, alphabetical. The dashboard
@@ -107,6 +126,58 @@ export async function recipeRoutes(app: FastifyInstance) {
     return recipes.map((r) => ({ ...r, ingredientNames: namesByRecipe.get(r.id) ?? [] }))
   })
 
+  // GET /recipes/export — every recipe as a downloadable JSON file, in the
+  // shape POST /recipes/import takes. Photos aren't included.
+  app.get('/recipes/export', async (request, reply) => {
+    const rows = await db.select().from(recipe).orderBy(asc(recipe.name))
+    const recipes: CreateRecipeInput[] = []
+    for (const row of rows) {
+      const ingredients = await getIngredients(row.id)
+      recipes.push({
+        name: row.name,
+        description: row.description ?? '',
+        servings: row.servings,
+        ingredients: ingredients.map(({ product, quantity, unit, note }) => ({
+          product, quantity, unit: unit ?? '', note: note ?? '',
+        })),
+        steps: row.steps ?? '',
+      })
+    }
+
+    const file: RecipeFile = { recipes }
+    const date = new Date().toISOString().slice(0, 10)
+    return reply
+      .type('application/json; charset=utf-8')
+      .header('Content-Disposition', `attachment; filename="andel-recipes-${date}.json"`)
+      .send(JSON.stringify(file, null, 2))
+  })
+
+  // POST /recipes/import — add the recipes from an export file. The whole file
+  // is checked before anything is saved. Recipes whose name is already taken
+  // are skipped, so importing the same file twice is harmless.
+  app.post('/recipes/import', { bodyLimit: MAX_IMPORT_BYTES }, async (request, reply): Promise<ImportRecipeFileResult | { error: string }> => {
+    let recipes: CreateRecipeInput[]
+    try {
+      recipes = readRecipeFile(request.body)
+    } catch (err) {
+      if (!(err instanceof RecipeFileError)) throw err
+      reply.code(400)
+      return { error: err.message }
+    }
+
+    const existing = await db.select({ name: recipe.name }).from(recipe)
+    const taken = new Set(existing.map(({ name }) => name.trim().toLowerCase()))
+    let imported = 0
+    for (const input of recipes) {
+      const key = input.name.toLowerCase()
+      if (taken.has(key)) continue
+      taken.add(key)
+      await createRecipe(input)
+      imported++
+    }
+    return { imported, skipped: recipes.length - imported }
+  })
+
   // GET /recipes/:id — one recipe with its ingredients joined in, ordered.
   app.get('/recipes/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
@@ -129,18 +200,10 @@ export async function recipeRoutes(app: FastifyInstance) {
       return { error: 'name is required' }
     }
 
-    const [created] = await db.insert(recipe).values({
-      name,
-      description: body.description?.trim() || null,
-      steps: body.steps?.trim() || null,
-      servings: body.servings ?? 1,
-      created_on: new Date(),
-    }).returning()
-
-    await replaceIngredients(created!.id, body.ingredients ?? [])
+    const id = await createRecipe(body)
 
     reply.code(201)
-    return getRecipe(created!.id)
+    return getRecipe(id)
   })
 
   // PATCH /recipes/:id — update a recipe's fields and/or replace its ingredients.

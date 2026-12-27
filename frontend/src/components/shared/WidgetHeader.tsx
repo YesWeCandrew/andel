@@ -63,6 +63,7 @@ export function WidgetHeader({
   const className = [
     styles.header,
     oneLine && styles.oneLine,
+    isTile && styles.tile,
     clickable && styles.clickable,
     flush && styles.flush,
   ]
