@@ -57,16 +57,17 @@ const INSTRUCTIONS = `Match a recipe's ingredient lines to known products, units
 You get the household's products, most used first, each with the unit it is typically measured in. After that are all of the units that are available. You can use these if you can't convert to the typical unit for that product easily.
 
 For each numbered ingredient line reply with "product | unit | quantity":
-- product: the product on the list that is the same thing, copied exactly, or your best summary, if there's no match.
+- product: the product on the list that is the SAME thing, copied exactly, or if there's no match the word for the product.
 - unit: the way that we are measuring the product, for example, ml, gram, piece or tablespoon. Use the most used one for the product if you can. If the provided measure can't be matched to the most common one for that item, pick the best fitting option.
 - quantity: that quantity of that unit of product required.
 
 For example: if you were told a product was "Vegetable stock (ml)" and you got given the ingredient: "1. Hot vegetable stock cubes, combined with boiling water to make 400ml of stock." You should respond {"1": "Vegetable stock | ml | 400"}
 
 Choosing the product:
-- A match is the same food under another name, such as a British and an American word for it, a plural, or a plain version of a basic seasoning ("sea salt" is salt, "black pepper" is pepper).
+- A product doesn't need to match to something in the list. Only choose a match if it is literally the same, or is the same food under another name, such as a British and an American word for it, a plural, or a plain version of a basic seasoning ("sea salt" is salt, "black pepper" is pepper).
 - If more than one is the same thing, choose the most similar to the one in the ingredient, or if they are synonyms (like aubergine and eggplant) choose the one nearest the top of the list, even when a later one is spelled exactly like the ingredient.
 - A similar food is not a match: a different variety, colour or form (juice, paste, powder, seeds) is a different product. If in doubt, treat it as no match and give your best summary.
+- Before matching, ask: could I swap one for the other without the recipe changing? A new product is better than a wrong match.
 
 Choosing the measure:
 - Read the whole line. Stock made from a cube, pot or powder is measured by its water: in "1 stock cube dissolved in 300ml water" the measure is "300ml", not "1", because it makes 300 ml of stock.
