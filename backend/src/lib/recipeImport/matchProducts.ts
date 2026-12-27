@@ -73,7 +73,7 @@ Choosing the measure:
 - For tins and packs measured in gram or ml, use their total size: "2 x 400g tins" is 800. A tin with no size is 400.
 - For a range, use the larger amount.
 - 1 tsp is 5 ml, 1 tbsp is 15 ml, 1 cup is 240 ml, 1 oz is 28 gram, 1 lb is 454 gram.
-- Reasonable assumptions are encouraged! Your work will be reviewed for mistakes.`
+- Reasonable assumptions about quantities are encouraged, but only match a product if it's the same food.`
 
 const FORMS = ['juice', 'paste', 'powder', 'flake', 'seed']
 const COLOURS = ['red', 'green', 'yellow', 'orange', 'white', 'brown', 'black', 'purple']
