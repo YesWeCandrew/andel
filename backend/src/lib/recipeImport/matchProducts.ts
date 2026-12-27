@@ -215,6 +215,14 @@ function chooseAmount(line: string, parsed: ParsedIngredient, answer: Answer | u
   return { quantity: answer.quantity, unit: answer.unit, note: parsed.unit ? `${parsed.quantity} ${parsed.unit}` : '' }
 }
 
+/** The model's amount for a line that doesn't have one, if it's in a unit that makes sense. */
+function estimateAmount(parsed: ParsedIngredient, answer: Answer | undefined, usualUnit: string | undefined): { quantity: number; unit: string; note: string } | null {
+  if (!answer || !answer.quantity) return null
+  const unit = usualUnit ?? answer.unit
+  const quantity = convert(answer.quantity, answer.unit, unit)
+  return quantity === null ? null : { quantity, unit, note: parsed.unit }
+}
+
 /** Never fails: without an AI, lines are read by rules, and only matched to products of the same name. */
 export async function matchProducts(lines: string[], household: Household, log: AiLog, calls?: AiCall[]): Promise<RecipeIngredientInput[]> {
   const sorted = [...household.products].sort((a, b) => b.uses - a.uses)
@@ -244,9 +252,11 @@ export async function matchProducts(lines: string[], household: Household, log: 
     // Not on the list, so it's a new product, by the model's name for it if it gave one.
     const product = match?.product ?? ((!refused && answer?.product) || parsed.product)
 
-    // A pinch or no amount at all becomes a typical amount, rather than a guess.
-    const isVague = VAGUE_UNITS.includes(parsed.unit) || !/\d|[½⅓⅔¼¾⅛]/.test(line)
-    const amount = match && isVague ? null : chooseAmount(line, parsed, refused ? undefined : answer, match?.unit)
+    // With only a pinch, or no amount at all, there's nothing to check the model's
+    // estimate against. toUsualAmount has a typical amount if it didn't give one.
+    const isVague = VAGUE_UNITS.includes(parsed.unit) || (!parsed.unit && parsed.quantity === 1 && !/\d/.test(line))
+    const trusted = refused ? undefined : answer
+    const amount = isVague ? estimateAmount(parsed, trusted, match?.unit) : chooseAmount(line, parsed, trusted, match?.unit)
     const usual = amount
       ? { ...parsed, ...amount, note: joinNotes(amount.note, parsed.note) }
       : match ? toUsualAmount(parsed, match) : parsed

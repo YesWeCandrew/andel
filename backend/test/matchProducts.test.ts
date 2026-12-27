@@ -78,7 +78,7 @@ test('uses the AI for the product and amount', async () => {
       ['Salt', 5, 'ml', ''],
       ['Aubergine', 2, 'piece', 'eggplants'],
       ['Vegetable Stock', 400, 'ml', 'mixed with 400ml boiling water, vegetable stock pot'],
-      ['Salt', 5, 'ml', 'pinch, sea salt'],
+      ['Salt', 1, 'ml', 'pinch, sea salt'],
       ['Balsamic vinegar', 30, 'ml', 'good balsamic vinegar'],
       ['Vegetable Stock', 500, 'ml', '1 carton, veg stock'],
       ['Cornflour', 1, 'tbsp', 'water mixed with 1 tbsp cornflour'],
@@ -100,6 +100,21 @@ test("corrects or refuses answers the line doesn't support", async () => {
     ['1 tbsp lime juice', 'Lemon Juice | ml | 15', ['lime juice', 1, 'tbsp', '']],
     ['1 leek', 'none | piece | 7', ['leek', 1, 'piece', '']],
     ['2 swedes', 'gibberish', ['swedes', 2, '', '']],
+  ]
+  await withReply(Object.fromEntries(answers.map(([, reply], index) => [index + 1, reply])), async () => {
+    assert.deepEqual(summary(await match(answers.map(([line]) => line), products)), answers.map(([, , expected]) => expected))
+  })
+})
+
+test("uses the AI's estimate when the line has no amount", async () => {
+  const products = [known('Olive oil', 24, 'ml', 30), known('Pepper', 17, 'ml', 2.5), SALT, known('Coriander', 8, 'ml', 15), known('Aubergine', 5, 'piece', 1), known('Paprika', 6, 'ml', 5)]
+  const answers: [string, string, unknown[]][] = [
+    ['Olive oil', 'Olive oil | ml | 15', ['Olive oil', 15, 'ml', '']],
+    ['Black pepper', 'Pepper | tsp | 1', ['Pepper', 5, 'ml', 'Black pepper']],
+    ['A handful of fresh coriander', 'Coriander | ml | 20', ['Coriander', 20, 'ml', 'handful, fresh coriander']],
+    ['Pinch of salt', 'Salt | piece | 1', ['Salt', 5, 'ml', 'pinch']],
+    ['Two eggplants', 'Aubergine | piece | 5', ['Aubergine', 2, 'piece', 'eggplants']],
+    ['A tablespoon of smoky paprika', 'Paprika | ml | 5', ['Paprika', 15, 'ml', 'smoky paprika']],
   ]
   await withReply(Object.fromEntries(answers.map(([, reply], index) => [index + 1, reply])), async () => {
     assert.deepEqual(summary(await match(answers.map(([line]) => line), products)), answers.map(([, , expected]) => expected))

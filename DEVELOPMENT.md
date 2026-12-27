@@ -90,7 +90,7 @@ Each ingredient line is then turned into a product, quantity and unit that fit w
 - The product's usual unit decides which amount in the line counts: stock is measured in ml, so "1 stock pot, mixed with 400ml water" is 400 ml.
 - The AI can choose between the amounts in a line, but plain conversions are redone in code, and weight is never turned into volume.
 - An ingredient that isn't on the list becomes a new product, under the AI's name for it.
-- A pinch, a handful or no amount becomes the product's middle amount.
+- For a pinch, a handful or no amount, the AI's estimate is used, or the product's middle amount if it doesn't give one.
 - If an answer doesn't hold up, or there's no AI, the line is read by `shared/ingredientParser.ts` and matched by name.
 
 The recipe's own wording is kept in the note.
