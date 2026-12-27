@@ -1,0 +1,40 @@
+.quickAdd {
+  display: flex;
+  align-items: center;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  transition: border-color var(--transition-fast);
+}
+
+.focused {
+  border-color: var(--color-accent);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 var(--space-4);
+  background: none;
+  border: none;
+  font-size: var(--text-base);
+  outline: none;
+}
+
+.addButton {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  background: none;
+  border: none;
+  color: var(--color-accent);
+}
+
+.addButton:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}

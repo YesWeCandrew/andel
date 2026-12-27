@@ -7,7 +7,7 @@
   "type": "module",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test \"test/*.test.ts\"",
     "dev": "node src/server.ts",
     "start": "node src/server.ts",
     "db:generate": "drizzle-kit generate",
@@ -19,6 +19,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@fastify/cookie": "^11.1.2",
     "@fastify/multipart": "^9.4.0",
     "@fastify/session": "^11.1.2",
@@ -26,7 +27,8 @@
     "argon2": "^0.45.1",
     "better-sqlite3": "^13.0.1",
     "drizzle-orm": "^0.45.2",
-    "fastify": "^5.11.3"
+    "fastify": "^5.11.3",
+    "htmlparser2": "^12.0.0"
   },
   "allowScripts": {
     "better-sqlite3@13.0.1": true

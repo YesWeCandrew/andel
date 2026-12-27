@@ -1,12 +1,44 @@
+/* One line where there's room; see the media query for narrow screens. */
 .row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 2fr) 80px minmax(0, 1fr) minmax(0, 1.5fr) 36px;
+  grid-template-areas: 'handle product quantity unit note remove';
   align-items: center;
   gap: var(--space-2);
 }
 
-.autocomplete {
+.dragging {
   position: relative;
-  flex: 2;
+  z-index: 5;
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.handle {
+  grid-area: handle;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 42px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--color-text-faint);
+  cursor: grab;
+  touch-action: none;
+}
+
+.autocomplete {
+  grid-area: product;
+  position: relative;
+  min-width: 0;
+}
+
+.unit {
+  grid-area: unit;
+  display: flex;
   min-width: 0;
 }
 
@@ -34,13 +66,11 @@
 }
 
 .quantityInput {
-  flex: none;
-  width: 72px;
+  grid-area: quantity;
 }
 
-.unitInput,
 .noteInput {
-  flex: 1;
+  grid-area: note;
   min-width: 0;
 }
 
@@ -80,7 +110,7 @@
 }
 
 .removeButton {
-  flex: none;
+  grid-area: remove;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -97,7 +127,32 @@
   color: var(--color-danger);
 }
 
-.removeButton:disabled {
-  opacity: 0.35;
-  cursor: default;
+@media (max-width: 640px) {
+  .row {
+    grid-template-columns: 32px minmax(0, 2fr) minmax(0, 3fr) 40px;
+    grid-template-areas:
+      'handle product product remove'
+      '. quantity unit unit'
+      '. note note note';
+    padding: var(--space-2) var(--space-3) var(--space-3) 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .handle {
+    width: 32px;
+    height: 44px;
+  }
+
+  .productInput,
+  .quantityInput,
+  .unitInput,
+  .noteInput {
+    height: 44px;
+  }
+
+  .removeButton {
+    width: 40px;
+    height: 44px;
+  }
 }

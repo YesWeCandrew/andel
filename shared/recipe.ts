@@ -72,3 +72,22 @@ export function scaleQuantity(baseQuantity: number, baseServings: number, target
   const scaled = (baseQuantity * targetServings) / baseServings
   return Math.round(scaled * 100) / 100
 }
+
+export interface ImportRecipeInput {
+  /** Either a link to a recipe page or the text of a recipe. */
+  input: string
+}
+
+/** A parsed recipe to pre-fill the form with. Nothing is saved until the user submits it. */
+export interface RecipeDraft {
+  recipe: CreateRecipeInput
+  /** Photo found on an imported page, to be fetched through the import photo endpoint. */
+  photo_url: string | null
+}
+
+// Imports can take a minute on a local model — longer than the proxies in
+// front of the app keep a request open — so they run as jobs that are polled.
+export type RecipeImportStatus =
+  | { status: 'pending' }
+  | { status: 'done'; draft: RecipeDraft }
+  | { status: 'failed'; error: string }

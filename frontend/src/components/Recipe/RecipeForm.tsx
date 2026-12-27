@@ -1,8 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
+import { DndContext, closestCenter } from '@dnd-kit/core'
+import type { DragEndEvent } from '@dnd-kit/core'
+import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Plus, Trash, UploadSquare, Xmark } from 'iconoir-react'
-import type { CreateRecipeInput, Recipe } from '../../api/recipe'
+import type { CreateRecipeInput, Recipe, RecipeIngredientInput } from '../../api/recipe'
 import type { Unit } from '../../api/shoppingList'
+import { parseIngredientLines } from '../../../../shared/ingredientParser'
+import { useDragSensors } from '../../hooks/useDragSensors'
+import { QuickAddIngredient } from './QuickAddIngredient'
+import { RecipeImport } from './RecipeImport'
 import { RecipeIngredientField } from './RecipeIngredientField'
 import type { RecipeIngredientRowValue } from './RecipeIngredientField'
 import styles from './RecipeForm.module.css'
@@ -11,8 +18,18 @@ interface IngredientRow extends RecipeIngredientRowValue {
   key: string
 }
 
-function emptyRow(): IngredientRow {
-  return { key: crypto.randomUUID(), product: '', quantity: 1, unit: '', note: '' }
+// A counter rather than crypto.randomUUID(), which Safari only has from 15.4.
+let nextRowKey = 0
+
+function toRow({ product, quantity, unit, note }: RecipeIngredientInput): IngredientRow {
+  return { key: `ingredient-${nextRowKey++}`, product, quantity, unit: unit ?? '', note: note ?? '' }
+}
+
+// A field left focused gets scrolled back into view mid-drag on touch screens,
+// taking the list with it.
+function dismissKeyboard() {
+  const focused = document.activeElement
+  if (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement) focused.blur()
 }
 
 interface RecipeFormProps {
@@ -41,20 +58,16 @@ export function RecipeForm({
   const [description, setDescription] = useState(initialRecipe?.description ?? '')
   const [steps, setSteps] = useState(initialRecipe?.steps ?? '')
   const [servings, setServings] = useState(initialRecipe?.servings ?? 1)
-  const [ingredients, setIngredients] = useState<IngredientRow[]>(
-    initialRecipe?.ingredients.length
-      ? initialRecipe.ingredients.map((ingredient) => ({
-          key: crypto.randomUUID(),
-          product: ingredient.product,
-          quantity: ingredient.quantity,
-          unit: ingredient.unit ?? '',
-          note: ingredient.note ?? '',
-        }))
-      : [emptyRow()],
+  const [ingredients, setIngredients] = useState<IngredientRow[]>(() =>
+    (initialRecipe?.ingredients ?? []).map((ingredient) =>
+      toRow({ ...ingredient, unit: ingredient.unit ?? '', note: ingredient.note ?? '' }),
+    ),
   )
+  const [quickAdd, setQuickAdd] = useState('')
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [photoPreview, setPhotoPreview] = useState<string | null>(initialRecipe?.photo_path ?? null)
   const [nameError, setNameError] = useState<string | null>(null)
+  const sensors = useDragSensors(0)
 
   // Release the blob URL for a discarded preview so we don't leak it.
   useEffect(() => {
@@ -68,18 +81,55 @@ export function RecipeForm({
   }
 
   function addIngredientRow() {
-    setIngredients((prev) => [...prev, emptyRow()])
+    setIngredients((prev) => [...prev, toRow({ product: '', quantity: 1 })])
+  }
+
+  function handleQuickAdd(text: string) {
+    setIngredients((prev) => [...prev, ...parseIngredientLines(text).map(toRow)])
+    setQuickAdd('')
   }
 
   function removeIngredientRow(key: string) {
-    setIngredients((prev) => (prev.length > 1 ? prev.filter((row) => row.key !== key) : prev))
+    setIngredients((prev) => prev.filter((row) => row.key !== key))
   }
+
+  function handleDragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return
+    setIngredients((prev) => {
+      const from = prev.findIndex((row) => row.key === active.id)
+      const to = prev.findIndex((row) => row.key === over.id)
+      return from < 0 || to < 0 ? prev : arrayMove(prev, from, to)
+    })
+  }
+
+  const setPhoto = useCallback(
+    (file: File | null) => {
+      setPhotoFile(file)
+      setPhotoPreview(file ? URL.createObjectURL(file) : (initialRecipe?.photo_path ?? null))
+    },
+    [initialRecipe],
+  )
+
+  const handleImported = useCallback(
+    (recipe: CreateRecipeInput, photo: File | null) => {
+      setName(recipe.name)
+      setDescription(recipe.description ?? '')
+      setSteps(recipe.steps ?? '')
+      setServings(recipe.servings ?? 1)
+      setIngredients(recipe.ingredients.map(toRow))
+      setPhoto(photo)
+      setNameError(null)
+    },
+    [setPhoto],
+  )
+
+  const hasContent = Boolean(name.trim() || description.trim() || steps.trim() || ingredients.length > 0)
 
   function handlePhotoChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null
-    if (!file) return
-    setPhotoFile(file)
-    setPhotoPreview(URL.createObjectURL(file))
+    if (file) setPhoto(file)
+    // Lets the same file be picked again after being removed.
+    event.target.value = ''
   }
 
   function handleSubmit(event: FormEvent) {
@@ -91,7 +141,8 @@ export function RecipeForm({
       return
     }
 
-    const ingredientInputs = ingredients
+    // Don't lose an ingredient that was typed but never added.
+    const ingredientInputs = [...ingredients, ...parseIngredientLines(quickAdd)]
       .filter((row) => row.product.trim())
       .map((row) => ({
         product: row.product.trim(),
@@ -120,6 +171,8 @@ export function RecipeForm({
         </button>
       </div>
 
+      {!isEditing && <RecipeImport formHasContent={hasContent} onImported={handleImported} />}
+
       <label className={styles.photoPicker}>
         {photoPreview ? (
           <img src={photoPreview} alt="" className={styles.photoPreview} />
@@ -131,6 +184,12 @@ export function RecipeForm({
         )}
         <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoChange} hidden />
       </label>
+      {photoFile && (
+        <button type="button" className={`${styles.addRowButton} ${styles.removePhoto}`} onClick={() => setPhoto(null)}>
+          <Xmark width={14} height={14} strokeWidth={2.2} />
+          Remove photo
+        </button>
+      )}
 
       <div className={styles.field}>
         <label className={styles.label} htmlFor="recipe-name">
@@ -184,21 +243,33 @@ export function RecipeForm({
           <span className={styles.label}>Ingredients</span>
           <button type="button" className={styles.addRowButton} onClick={addIngredientRow}>
             <Plus width={14} height={14} strokeWidth={2.2} />
-            Add ingredient
+            Add blank row
           </button>
         </div>
-        <div className={styles.ingredientRows}>
-          {ingredients.map((row) => (
-            <RecipeIngredientField
-              key={row.key}
-              value={row}
-              units={units}
-              onChange={(patch) => updateIngredient(row.key, patch)}
-              onRemove={() => removeIngredientRow(row.key)}
-              removable={ingredients.length > 1}
-            />
-          ))}
-        </div>
+        {ingredients.length > 0 && (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={dismissKeyboard}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext items={ingredients.map((row) => row.key)} strategy={verticalListSortingStrategy}>
+              <div className={styles.ingredientRows}>
+                {ingredients.map((row) => (
+                  <RecipeIngredientField
+                    key={row.key}
+                    id={row.key}
+                    value={row}
+                    units={units}
+                    onChange={(patch) => updateIngredient(row.key, patch)}
+                    onRemove={() => removeIngredientRow(row.key)}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+        )}
+        <QuickAddIngredient value={quickAdd} onChange={setQuickAdd} onAdd={handleQuickAdd} />
       </div>
 
       <div className={styles.field}>

@@ -132,6 +132,10 @@
   color: var(--color-accent);
 }
 
+.removePhoto {
+  align-self: flex-start;
+}
+
 .addRowButton:hover {
   color: var(--color-accent-hover);
 }
@@ -153,7 +157,7 @@
   gap: var(--space-3);
 }
 
-.actions .button {
+.actions > * {
   flex: 1;
 }
 

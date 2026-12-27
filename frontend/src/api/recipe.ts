@@ -3,11 +3,12 @@ import type { ShoppingListItem } from './shoppingList'
 import type {
   CreateRecipeInput,
   Recipe,
+  RecipeImportStatus,
   RecipeSummary,
   UpdateRecipeInput,
 } from '../../../shared/recipe'
 
-export type { CreateRecipeInput, Recipe, RecipeIngredient, RecipeIngredientInput, RecipeSummary, UpdateRecipeInput } from '../../../shared/recipe'
+export type { CreateRecipeInput, Recipe, RecipeDraft, RecipeIngredient, RecipeIngredientInput, RecipeSummary, UpdateRecipeInput } from '../../../shared/recipe'
 export { scaleQuantity } from '../../../shared/recipe'
 
 export const recipeApi = {
@@ -25,4 +26,10 @@ export const recipeApi = {
     api.post<ShoppingListItem>(`/recipes/${recipeId}/ingredients/${ingredientId}/add-to-list`, { quantity }),
   addAllToList: (recipeId: number, ingredients: { ingredientId: number; quantity: number }[]) =>
     api.post<ShoppingListItem[]>(`/recipes/${recipeId}/add-all-to-list`, { ingredients }),
+  startImport: (input: string) => api.post<{ id: string }>('/recipe_import', { input }),
+  getImport: (importId: string) => api.get<RecipeImportStatus>(`/recipe_import/${importId}`),
+  getImportPhoto: async (importId: string) => {
+    const blob = await api.getBlob(`/recipe_import/${importId}/photo`)
+    return new File([blob], 'photo', { type: blob.type })
+  },
 }
