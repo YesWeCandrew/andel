@@ -5,9 +5,8 @@
 // "1 stock cube in 500ml water" 500 ml of "Vegetable Stock". The shopping list
 // only adds up amounts with the same product and unit.
 //
-// The model reads each whole line and answers with a product and an amount. It
-// also quotes the words it took the amount from, which keeps it to what the
-// line says and lets the answer be checked: small models slip up on sums.
+// The model reads each whole line and answers with a product, unit and quantity.
+// Quantities are checked against the line, as small models slip up on sums.
 import { parseIngredient } from '../../../../shared/ingredientParser.ts'
 import type { ParsedIngredient } from '../../../../shared/ingredientParser.ts'
 import type { AiCall, RecipeIngredientInput } from '../../../../shared/recipe.ts'
@@ -37,6 +36,13 @@ const CONVERTIBLE_UNITS: Record<string, number>[] = [
 ]
 const VAGUE_UNITS = ['pinch', 'handful']
 
+/** What the household already uses, for imports to fit in with. */
+export interface Household {
+  products: KnownProduct[]
+  /** Every unit there is to pick from. */
+  units: string[]
+}
+
 /** The same for "Tomatoes" and "tomato". Only for comparing, never for showing. */
 function toKey(name: string): string {
   return name.trim().toLowerCase().split(/[\s-]+/)
@@ -46,23 +52,28 @@ function toKey(name: string): string {
     .replace(/^garlic clove$/, 'garlic')
 }
 
-const INSTRUCTIONS = `You read a recipe's ingredient lines for a household, using its own product names and units. Reply with JSON only.
+const INSTRUCTIONS = `Match a recipe's ingredient lines to known products, units and quantities. When there's no match we know we need to create a new product. Reply with JSON only.
 
-You get the household's products, most used first, each with the unit it's measured in. For each numbered line reply with "product | measure | amount":
-- product: the product on the list that is the same thing, copied exactly, or "none".
-- measure: the words in the line that say how much of that product there is, copied exactly, such as "2 tbsp" or "400ml". "none" if there's no real amount, as in "a pinch", "a handful" or "to taste".
-- amount: that measure as a number and the product's unit, such as "30 ml". If product is "none", use gram, ml or piece. "none" if measure is "none".
+You get the household's products, most used first, each with the unit it is typically measured in. After that are all of the units that are available. You can use these if you can't convert to the typical unit for that product easily.
+
+For each numbered ingredient line reply with "product | unit | quantity":
+- product: the product on the list that is the same thing, copied exactly, or your best summary, if there's no match.
+- unit: the way that we are measuring the product, for example, ml, gram, piece or tablespoon. Use the most used one for the product if you can. If the provided measure can't be matched to the most common one for that item, pick the best fitting option.
+- quantity: that quantity of that unit of product required.
+
+For example: if you were told a product was "Vegetable stock (ml)" and you got given the ingredient: "1. Hot vegetable stock cubes, combined with boiling water to make 400ml of stock." You should respond {"1": "Vegetable stock | ml | 400"}
 
 Choosing the product:
 - A match is the same food under another name, such as a British and an American word for it, a plural, or a plain version of a basic seasoning ("sea salt" is salt, "black pepper" is pepper).
-- If more than one is the same thing, choose the one nearest the top of the list, even when a later one is spelled exactly like the ingredient.
-- A similar food is not a match: a different variety, colour or form (juice, paste, powder, seeds) is a different product. If in doubt, answer "none".
+- If more than one is the same thing, choose the most similar to the one in the ingredient, or if they are synonyms (like aubergine and eggplant) choose the one nearest the top of the list, even when a later one is spelled exactly like the ingredient.
+- A similar food is not a match: a different variety, colour or form (juice, paste, powder, seeds) is a different product. If in doubt, treat it as no match and give your best summary.
 
 Choosing the measure:
-- Read the whole line, as the amount that matters may not come first. Think about what ends up in the dish: "1 stock cube dissolved in 300ml water" is 300ml of stock, not 1.
+- Read the whole line. Stock made from a cube, pot or powder is measured by its water: in "1 stock cube dissolved in 300ml water" the measure is "300ml", not "1", because it makes 300 ml of stock.
 - For tins and packs measured in gram or ml, use their total size: "2 x 400g tins" is 800. A tin with no size is 400.
 - For a range, use the larger amount.
-- 1 tsp is 5 ml, 1 tbsp is 15 ml, 1 cup is 240 ml, 1 oz is 28 gram, 1 lb is 454 gram.`
+- 1 tsp is 5 ml, 1 tbsp is 15 ml, 1 cup is 240 ml, 1 oz is 28 gram, 1 lb is 454 gram.
+- Reasonable assumptions are encouraged! Your work will be reviewed for mistakes.`
 
 const FORMS = ['juice', 'paste', 'powder', 'flake', 'seed']
 const COLOURS = ['red', 'green', 'yellow', 'orange', 'white', 'brown', 'black', 'purple']
@@ -90,22 +101,27 @@ function isOtherForm(ingredient: string, product: string): boolean {
 }
 
 interface Answer {
+  /** Blank if it gave none. */
   product: string
-  measure: string
-  quantity: number
   unit: string
+  quantity: number
 }
 
-/** Reads "Olive oil | 2 tbsp | 30 ml". */
-function readAnswer(value: unknown): Answer | null {
+/** Reads "Olive oil | ml | 30". */
+function readAnswer(value: unknown, units: string[]): Answer | null {
   if (typeof value !== 'string') return null
-  const [product = '', measure = '', amount = ''] = value.split('|')
-    .map((part) => part.trim().replace(/^none$/i, ''))
-  const [, quantity, unit = ''] = /^(\d+(?:\.\d+)?)\s*(.*)$/.exec(amount) ?? []
-  return { product, measure, quantity: Number(quantity ?? 0), unit: unit.toLowerCase() }
+  const [product, unit, quantity] = value.split('|').map((part) => part.trim())
+  if (product === undefined || !unit || quantity === undefined) return null
+  return {
+    // Products are listed as "Olive oil (ml)", which can get copied whole.
+    product: product.replace(/\s*\([^)]*\)$/, '').replace(/^none$/i, ''),
+    // "tablespoons" is tbsp, and so on.
+    unit: units.find((name) => name.toLowerCase() === unit.toLowerCase()) ?? (parseIngredient(`1 ${unit} thing`).unit || PIECE),
+    quantity: Number(/^\d+(?:\.\d+)?/.exec(quantity)?.[0] ?? 0),
+  }
 }
 
-async function askAboutLines(lines: string[], known: KnownProduct[], log: AiLog, calls?: AiCall[]): Promise<Map<string, Answer>> {
+async function askAboutLines(lines: string[], { products, units }: Household, log: AiLog, calls?: AiCall[]): Promise<Map<string, Answer>> {
   // Naming every line in the schema means none can be skipped. One string for
   // each keeps the reply short, which is what takes a local model the time.
   const numbers = lines.map((_, index) => String(index + 1))
@@ -115,12 +131,16 @@ async function askAboutLines(lines: string[], known: KnownProduct[], log: AiLog,
     required: numbers,
     additionalProperties: false,
   }
-  const text = `Products:\n${known.map(({ product, unit }) => `${product} (${unit})`).join('\n')}\n\nLines:\n${lines.map((line, index) => `${index + 1}. ${line}`).join('\n')}`
+  const text = [
+    `Products:\n${products.map(({ product, unit }) => `${product} (${unit})`).join('\n')}`,
+    `Units:\n${units.join('\n')}`,
+    `Ingredient lines:\n${lines.map((line, index) => `${index + 1}. ${line}`).join('\n')}`,
+  ].join('\n\n')
   return askAi({ name: 'ingredients', instructions: INSTRUCTIONS, text, schema }, (reply) => {
     if (typeof reply !== 'object' || reply === null) throw new Error('Reply was not an object')
     const answers = new Map<string, Answer>()
     lines.forEach((line, index) => {
-      const answer = readAnswer((reply as Record<string, unknown>)[index + 1])
+      const answer = readAnswer((reply as Record<string, unknown>)[index + 1], units)
       if (answer) answers.set(line, answer)
     })
     return answers
@@ -161,50 +181,44 @@ export function toUsualAmount(ingredient: RecipeIngredientInput, known: KnownPro
 // "400ml", "1.5 kg" or the whole of "2 x 400g".
 const MEASURE = /(?:(\d+)\s*x\s*)?(\d+(?:\.\d+)?\s*[a-z]+)\b/gi
 
-/**
- * The amount given elsewhere in the line in the product's usual kind of unit.
- * Stock is measured in ml, so "1 stock pot, mixed with 400ml water" is 400 ml.
- * Null if there isn't one, or there are several to choose from.
- */
-function findUsualMeasure(line: string, usualUnit: string): number | null {
-  if (!scaleOf(usualUnit)) return null
-  const found = new Set<number>()
-  for (const [, times, measure] of line.replace(/×/g, 'x').matchAll(MEASURE)) {
-    const { quantity, unit } = parseIngredient(`${measure} thing`)
-    const converted = unit ? convert(quantity * Number(times ?? 1), unit, usualUnit) : null
-    if (converted !== null) found.add(converted)
+/** Every amount in the line that can be given in `unit` exactly, the main one first. */
+function findAmounts(line: string, parsed: ParsedIngredient, unit: string): number[] {
+  const amounts = [convert(parsed.quantity, parsed.unit || PIECE, unit)]
+  if (scaleOf(unit)) {
+    for (const [, times, measure] of line.replace(/×/g, 'x').matchAll(MEASURE)) {
+      const found = parseIngredient(`${measure} thing`)
+      if (found.unit) amounts.push(convert(found.quantity * Number(times ?? 1), found.unit, unit))
+    }
   }
-  return found.size === 1 ? [...found][0]! : null
+  return [...new Set(amounts)].filter((amount) => amount !== null)
 }
 
-const squash = (text: string) => text.toLowerCase().replace(/\s+/g, '')
-
 /**
- * The model's amount, corrected or refused by what the words it quoted say.
+ * The line's amount, in the product's usual unit if possible, or else the
+ * model's choice. The unit decides which amount counts: stock is measured in
+ * ml, so "1 stock pot, mixed with 400ml water" is 400 ml.
  * Null means the parsed line is a better bet.
  */
-function checkAmount(line: string, answer: Answer, usualUnit: string | undefined): { quantity: number; unit: string; note: string } | null {
-  const { measure, quantity } = answer
-  if (!/\d|[½⅓⅔¼¾⅛]/.test(measure) || !squash(line).includes(squash(measure))) return null
-  const unit = usualUnit ?? (['gram', 'ml', PIECE].includes(answer.unit) ? answer.unit : undefined)
-  if (!unit) return null
+function chooseAmount(line: string, parsed: ParsedIngredient, answer: Answer | undefined, usualUnit: string | undefined): { quantity: number; unit: string; note: string } | null {
+  for (const unit of [usualUnit, answer?.unit]) {
+    if (!unit) continue
+    const amounts = findAmounts(line, parsed, unit)
+    // The model picks between amounts, but doesn't get to make one up.
+    if (answer?.unit === unit && amounts.includes(answer.quantity)) return { quantity: answer.quantity, unit, note: '' }
+    const isMainAmount = convert(parsed.quantity, parsed.unit || PIECE, unit) !== null
+    if (isMainAmount || amounts.length === 1) return { quantity: amounts[0]!, unit, note: '' }
+  }
 
-  // "2 tbsp" to ml is only a sum, so do it here.
-  const quoted = parseIngredient(`${measure} thing`)
-  const quotedUnit = quoted.unit || PIECE
-  const exact = convert(quoted.quantity, quotedUnit, unit)
-  if (exact !== null && !(quotedUnit === PIECE && quoted.note)) return { quantity: exact, unit, note: '' }
-  // Between weight and volume it depends on the food, and models just copy the number.
-  if (scaleOf(quotedUnit)) return { quantity: quoted.quantity, unit: quotedUnit, note: '' }
-  // A tin, a pack or a "400g block" takes the model's word for it.
-  return quantity > 0 && answer.unit === unit ? { quantity, unit, note: measure } : null
+  // Going between weight and volume depends on the food, and models just copy the number.
+  if (!answer || !answer.quantity || scaleOf(parsed.unit)) return null
+  // "1 tin" as 400 ml is the model's assumption, so show what it was.
+  return { quantity: answer.quantity, unit: answer.unit, note: parsed.unit ? `${parsed.quantity} ${parsed.unit}` : '' }
 }
 
 /** Never fails: without an AI, lines are read by rules, and only matched to products of the same name. */
-export async function matchProducts(lines: string[], known: KnownProduct[], log: AiLog, calls?: AiCall[]): Promise<RecipeIngredientInput[]> {
-  const sorted = [...known].sort((a, b) => b.uses - a.uses)
+export async function matchProducts(lines: string[], household: Household, log: AiLog, calls?: AiCall[]): Promise<RecipeIngredientInput[]> {
+  const sorted = [...household.products].sort((a, b) => b.uses - a.uses)
   const byKey = new Map([...sorted].reverse().map((entry) => [toKey(entry.product), entry]))
-  const byName = new Map(sorted.map((entry) => [entry.product.toLowerCase(), entry]))
 
   // "2 tsp paprika" needs no thought if that's the usual name and unit is a sum away.
   const isClear = ({ product, quantity, unit, note }: ParsedIngredient) => {
@@ -213,9 +227,9 @@ export async function matchProducts(lines: string[], known: KnownProduct[], log:
   }
   const unclear = [...new Set(lines)].filter((line) => !isClear(parseIngredient(line)))
   let answers = new Map<string, Answer>()
-  if (unclear.length > 0 && sorted.length > 0 && isAiEnabled()) {
+  if (unclear.length > 0 && isAiEnabled()) {
     try {
-      answers = await askAboutLines(unclear, sorted, log, calls)
+      answers = await askAboutLines(unclear, { ...household, products: sorted }, log, calls)
     } catch (err) {
       log(err, 'Matching ingredients to known products failed')
     }
@@ -224,21 +238,20 @@ export async function matchProducts(lines: string[], known: KnownProduct[], log:
   return lines.map((line) => {
     const parsed = parseIngredient(line)
     const answer = answers.get(line)
-    // Anything not on the list was made up.
-    const suggested = byName.get(answer?.product.toLowerCase() ?? '')
+    const suggested = answer?.product ? byKey.get(toKey(answer.product)) : undefined
     const refused = suggested && (isOtherColour(parsed.product, suggested.product) || isOtherForm(parsed.product, suggested.product))
     const match = (refused ? undefined : suggested) ?? byKey.get(toKey(parsed.product))
+    // Not on the list, so it's a new product, by the model's name for it if it gave one.
+    const product = match?.product ?? ((!refused && answer?.product) || parsed.product)
 
-    const isExact = match && convert(parsed.quantity, parsed.unit || PIECE, match.unit) !== null
-    const measured = match && !isExact ? findUsualMeasure(line, match.unit) : null
-    const amount = match && measured !== null ? { quantity: measured, unit: match.unit, note: '' }
-      : answer && !refused ? checkAmount(line, answer, match?.unit) : null
+    // A pinch or no amount at all becomes a typical amount, rather than a guess.
+    const isVague = VAGUE_UNITS.includes(parsed.unit) || !/\d|[½⅓⅔¼¾⅛]/.test(line)
+    const amount = match && isVague ? null : chooseAmount(line, parsed, refused ? undefined : answer, match?.unit)
     const usual = amount
       ? { ...parsed, ...amount, note: joinNotes(amount.note, parsed.note) }
       : match ? toUsualAmount(parsed, match) : parsed
-    if (!match) return usual
     // The steps still use the recipe's own word, so keep it in sight.
-    const renamed = toKey(match.product) !== toKey(parsed.product)
-    return { ...usual, product: match.product, note: joinNotes(usual.note, renamed ? parsed.product : '') }
+    const renamed = toKey(product) !== toKey(parsed.product)
+    return { ...usual, product, note: joinNotes(usual.note, renamed ? parsed.product : '') }
   })
 }

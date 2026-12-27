@@ -2,7 +2,7 @@
 import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import { ImportError, importRecipe, safeFetch } from '../lib/recipeImport/index.ts'
-import { getKnownProducts } from '../lib/knownProducts.ts'
+import { getHousehold } from '../lib/knownProducts.ts'
 import { MAX_PHOTO_BYTES } from '../lib/uploads.ts'
 import type { AiCall, ImportRecipeInput, RecipeImportStatus } from '../../../shared/recipe.ts'
 
@@ -31,8 +31,8 @@ export async function recipeImportRoutes(app: FastifyInstance) {
     // Filled in as the import goes, so the browser sees each call as it finishes.
     const ai_calls: AiCall[] = []
     jobs.set(id, { status: 'pending', ai_calls })
-    getKnownProducts()
-      .then((known) => importRecipe(input, known, (err, message) => request.log.warn({ err }, message), ai_calls))
+    getHousehold()
+      .then((household) => importRecipe(input, household, (err, message) => request.log.warn({ err }, message), ai_calls))
       .then((draft) => jobs.set(id, { status: 'done', draft, ai_calls }))
       .catch((err) => {
         request.log.warn({ err }, 'Recipe import failed')

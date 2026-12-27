@@ -2,7 +2,7 @@
 import { eq } from 'drizzle-orm'
 import { db } from '../db.ts'
 import { product, recipe_ingredient, unit } from '../schema.ts'
-import type { KnownProduct } from './recipeImport/matchProducts.ts'
+import type { Household, KnownProduct } from './recipeImport/matchProducts.ts'
 
 /** Turns every use of every product into how each is usually measured. */
 export function summariseUses(rows: { product: string; recipe_id: number; unit: string | null; quantity: number }[]): KnownProduct[] {
@@ -28,8 +28,8 @@ export function summariseUses(rows: { product: string; recipe_id: number; unit: 
   return known
 }
 
-/** Products used in at least two recipes. */
-export async function getKnownProducts(): Promise<KnownProduct[]> {
+/** Products used in at least two recipes, and every unit. */
+export async function getHousehold(): Promise<Household> {
   const rows = await db.select({
     product: product.product,
     recipe_id: recipe_ingredient.recipe_id,
@@ -40,5 +40,9 @@ export async function getKnownProducts(): Promise<KnownProduct[]> {
     .innerJoin(product, eq(recipe_ingredient.product_id, product.id))
     .leftJoin(unit, eq(recipe_ingredient.unit_id, unit.id))
     .where(eq(product.active, true))
-  return summariseUses(rows.flatMap((row) => (row.product ? [{ ...row, product: row.product }] : [])))
+  const units = await db.select({ unit: unit.unit }).from(unit).where(eq(unit.active, true))
+  return {
+    products: summariseUses(rows.flatMap((row) => (row.product ? [{ ...row, product: row.product }] : []))),
+    units: units.flatMap((row) => row.unit ?? []),
+  }
 }

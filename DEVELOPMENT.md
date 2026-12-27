@@ -83,12 +83,13 @@ Everything sent to the AI, and its reply, is printed in the backend's output (`f
 
 ### Matching products
 
-Each ingredient line is then turned into a product, quantity and unit that fit what's already used. This runs for links too. The AI gets the full lines, plus the products used in at least two recipes and each one's most common unit, so "2 eggplants" can become 2 Aubergine. Lines that are already clear, such as "2 tsp paprika", skip the AI.
+Each ingredient line is then turned into a product, quantity and unit that fit what's already used. This runs for links too. The AI gets the full lines, plus the products used in at least two recipes and each one's most common unit, and every available unit, so "2 eggplants" can become 2 Aubergine. Lines that are already clear, such as "2 tsp paprika", skip the AI.
 
 `matchProducts.ts` checks the answers:
 
 - The product's usual unit decides which amount in the line counts: stock is measured in ml, so "1 stock pot, mixed with 400ml water" is 400 ml.
-- The AI has to quote the words it took an amount from. Plain conversions are redone in code, and weight is never turned into volume.
+- The AI can choose between the amounts in a line, but plain conversions are redone in code, and weight is never turned into volume.
+- An ingredient that isn't on the list becomes a new product, under the AI's name for it.
 - A pinch, a handful or no amount becomes the product's middle amount.
 - If an answer doesn't hold up, or there's no AI, the line is read by `shared/ingredientParser.ts` and matched by name.
 
