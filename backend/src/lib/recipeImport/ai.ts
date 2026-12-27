@@ -20,7 +20,7 @@ export type AiLog = (err: unknown, message: string) => void
 type Provider = (request: AiRequest) => Promise<unknown>
 
 const OLLAMA_TIMEOUT_MS = 180_000
-const MISTRAL_TIMEOUT_MS = 60_000
+const MISTRAL_TIMEOUT_MS = 120_000
 
 async function askOllama({ instructions, text, schema }: AiRequest): Promise<unknown> {
   const response = await fetch(new URL('/api/chat', process.env.OLLAMA_URL), {
@@ -46,17 +46,22 @@ async function askOllama({ instructions, text, schema }: AiRequest): Promise<unk
 }
 
 async function askMistral({ name, instructions, text, schema }: AiRequest): Promise<unknown> {
-  const model = process.env.MISTRAL_MODEL || 'mistral-small-latest'
+  const model = process.env.MISTRAL_MODEL || 'mistral-5-nano'
+  // Newer models refuse a temperature, and set it from how much they reason.
+  const takesTemperature = /^(mistral-small|ministral)/.test(model)
+  // Copying a recipe out doesn't need any reasoning, but only some models can
+  // turn it off. The rest use their own default.
+  const reasoningEffort = process.env.MISTRAL_REASONING_EFFORT || (model.startsWith('mistral-small') ? 'none' : undefined)
   const response = await fetch(new URL('/v1/chat/completions', process.env.MISTRAL_URL || 'https://api.mistral.ai'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MISTRAL_API_KEY}` },
     signal: AbortSignal.timeout(MISTRAL_TIMEOUT_MS),
     body: JSON.stringify({
       model,
-      temperature: 0,
-      max_tokens: 8000,
-      // Copying a recipe out doesn't need any. Models without the option may refuse it.
-      ...(model.startsWith('mistral-small') && { reasoning_effort: 'none' }),
+      ...(takesTemperature && { temperature: 0 }),
+      ...(reasoningEffort && { reasoning_effort: reasoningEffort }),
+      // Leaves room for reasoning, which may count towards it.
+      max_tokens: 16_000,
       response_format: { type: 'json_schema', json_schema: { name, schema, strict: true } },
       messages: [
         { role: 'system', content: instructions },

@@ -73,7 +73,8 @@ Each AI provider is on when its variable is set. They're tried in order until on
 | `OLLAMA_URL` | Turns on Ollama, e.g. `http://localhost:11434` |
 | `OLLAMA_MODEL` | Defaults to `ministral-3:8b` |
 | `MISTRAL_API_KEY` | Turns on Mistral's API |
-| `MISTRAL_MODEL` | Defaults to `mistral-small-latest` |
+| `MISTRAL_MODEL` | Defaults to `mistral-5-nano` |
+| `MISTRAL_REASONING_EFFORT` | How much the model thinks first, if it lets you choose. Defaults to `none` for Mistral Small, and the model's own default otherwise |
 | `RECIPE_AI_ORDER` | Defaults to `ollama,mistral` |
 
 - **On the same machine as Ollama:** `OLLAMA_URL=http://localhost:11434 npm run dev` (from `backend/`).

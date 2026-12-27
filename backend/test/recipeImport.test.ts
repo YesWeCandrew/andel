@@ -89,7 +89,7 @@ test('checks and tidies model output', () => {
   assert.throws(() => toRecipeText({ is_recipe: false }), ImportError)
 })
 
-const ENV_KEYS = ['OLLAMA_URL', 'MISTRAL_API_KEY', 'MISTRAL_URL', 'MISTRAL_MODEL', 'RECIPE_AI_ORDER']
+const ENV_KEYS = ['OLLAMA_URL', 'MISTRAL_API_KEY', 'MISTRAL_URL', 'MISTRAL_MODEL', 'MISTRAL_REASONING_EFFORT', 'RECIPE_AI_ORDER']
 afterEach(() => ENV_KEYS.forEach((key) => delete process.env[key]))
 
 const REPLY = JSON.stringify({ is_recipe: true, name: 'Soup', description: '', servings: 2, ingredients: ['1 leek'], steps: ['Boil.'] })
@@ -138,10 +138,25 @@ test('falls back to Mistral when Ollama fails', async () => {
     assert.deepEqual(requests.map((r) => r.url), ['/api/chat', '/v1/chat/completions'])
     const { headers, body } = requests[1]!
     assert.equal(headers.authorization, 'Bearer k')
-    assert.equal(body.model, 'mistral-small-latest')
-    assert.equal(body.reasoning_effort, 'none')
+    assert.equal(body.model, 'mistral-5-nano')
     assert.equal(body.response_format.json_schema.strict, true)
     assert.ok(body.response_format.json_schema.schema.properties.ingredients)
+  })
+})
+
+test('only sends Mistral settings the model accepts', async () => {
+  await withFakeAi(200, async (base, requests) => {
+    Object.assign(process.env, { MISTRAL_API_KEY: 'k', MISTRAL_URL: base })
+    const settings = async (model: string, effort = '') => {
+      Object.assign(process.env, { MISTRAL_MODEL: model, MISTRAL_REASONING_EFFORT: effort })
+      await parseRecipeText('soup', () => {})
+      const { temperature, reasoning_effort } = requests[requests.length - 1]!.body
+      return [temperature, reasoning_effort]
+    }
+    assert.deepEqual(await settings('mistral-5-nano'), [undefined, undefined])
+    assert.deepEqual(await settings('mistral-5-nano', 'low'), [undefined, 'low'])
+    assert.deepEqual(await settings('mistral-small-latest'), [0, 'none'])
+    assert.deepEqual(await settings('ministral-8b-latest'), [0, undefined])
   })
 })
 
