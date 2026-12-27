@@ -93,7 +93,13 @@ export async function askAi<T>(request: AiRequest, read: (reply: unknown) => T, 
   let rejected: ImportError | null = null
   for (const name of enabledProviders()) {
     try {
-      return read(await PROVIDERS[name]!.ask(request))
+      // Plain text rather than the JSON logger, so prompts are readable.
+      console.log(`\n--- Sent to ${name}: ${request.name} ---\n${request.instructions}\n\n${request.text}\n`)
+      const started = Date.now()
+      const reply = await PROVIDERS[name]!.ask(request)
+      const seconds = ((Date.now() - started) / 1000).toFixed(1)
+      console.log(`--- Reply from ${name}: ${request.name} (${seconds}s) ---\n${JSON.stringify(reply, null, 2)}\n`)
+      return read(reply)
     } catch (err) {
       // A second opinion is worth having here too: a small model can miss a recipe.
       if (err instanceof ImportError) rejected = err

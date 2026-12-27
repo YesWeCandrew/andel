@@ -79,6 +79,8 @@ Each AI provider is on when its variable is set. They're tried in order until on
 - **On the same machine as Ollama:** `OLLAMA_URL=http://localhost:11434 npm run dev` (from `backend/`).
 - **Anywhere else, including Fly:** use Mistral. In production, `fly secrets set MISTRAL_API_KEY='...'` (this restarts the app).
 
+Everything sent to the AI, and its reply, is printed in the backend's output (`fly logs` in production). API keys aren't.
+
 ### Matching products
 
 Ingredients are then lined up with the products used in at least two recipes, so "eggplant" becomes "Aubergine" if that's the usual name. This runs for links too. The AI is sent those product names and says which is the same thing; without an AI, only matching names and plurals are found. The recipe's own word is kept in the ingredient's note.
