@@ -22,23 +22,13 @@ const OLLAMA_TIMEOUT_MS = 180_000
 const MISTRAL_TIMEOUT_MS = 60_000
 
 async function askOllama({ instructions, text, schema }: AiRequest): Promise<unknown> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  // Service token for Cloudflare Access, which guards the tunnel to Ollama.
-  if (process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET) {
-    headers['CF-Access-Client-Id'] = process.env.CF_ACCESS_CLIENT_ID
-    headers['CF-Access-Client-Secret'] = process.env.CF_ACCESS_CLIENT_SECRET
-  }
-
   const response = await fetch(new URL('/api/chat', process.env.OLLAMA_URL), {
     method: 'POST',
-    headers,
-    // Without a valid token Access redirects to its login page.
-    redirect: 'error',
+    headers: { 'Content-Type': 'application/json' },
     signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
     body: JSON.stringify({
       model: process.env.OLLAMA_MODEL || 'ministral-3:8b',
-      // Streamed because Cloudflare drops requests that stay silent for 100s.
-      stream: true,
+      stream: false,
       format: schema,
       options: { temperature: 0, num_ctx: 12288 },
       messages: [
@@ -47,28 +37,11 @@ async function askOllama({ instructions, text, schema }: AiRequest): Promise<unk
       ],
     }),
   })
-  if (!response.ok || !response.body) throw new Error(`Ollama responded with ${response.status}`)
+  if (!response.ok) throw new Error(`Ollama responded with ${response.status}: ${(await response.text()).slice(0, 300)}`)
 
-  const decoder = new TextDecoder()
-  let buffered = ''
-  let content = ''
-  let finished = false
-  const readLine = (line: string) => {
-    if (!line.trim()) return
-    const event = JSON.parse(line) as { error?: string; done?: boolean; done_reason?: string; message?: { content?: string } }
-    if (event.error) throw new Error(`Ollama: ${event.error}`)
-    content += event.message?.content ?? ''
-    if (event.done) finished = event.done_reason !== 'length'
-  }
-  for await (const chunk of response.body) {
-    buffered += decoder.decode(chunk, { stream: true })
-    const lines = buffered.split('\n')
-    buffered = lines.pop()!
-    lines.forEach(readLine)
-  }
-  readLine(buffered)
-  if (!finished) throw new Error('Ollama stopped before finishing its reply')
-  return JSON.parse(content)
+  const reply = await response.json() as { done_reason?: string; message?: { content?: string } }
+  if (reply.done_reason !== 'stop') throw new Error(`Ollama stopped with ${reply.done_reason}`)
+  return JSON.parse(reply.message?.content ?? '')
 }
 
 async function askMistral({ name, instructions, text, schema }: AiRequest): Promise<unknown> {

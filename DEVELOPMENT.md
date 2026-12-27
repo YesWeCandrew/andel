@@ -72,12 +72,12 @@ Each AI provider is on when its variable is set. They're tried in order until on
 |---|---|
 | `OLLAMA_URL` | Turns on Ollama, e.g. `http://localhost:11434` |
 | `OLLAMA_MODEL` | Defaults to `ministral-3:8b` |
-| `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | Cloudflare Access service token, sent with Ollama requests |
 | `MISTRAL_API_KEY` | Turns on Mistral's API |
 | `MISTRAL_MODEL` | Defaults to `mistral-small-latest` |
 | `RECIPE_AI_ORDER` | Defaults to `ollama,mistral` |
 
-Locally: `OLLAMA_URL=http://localhost:11434 npm run dev` (from `backend/`).
+- **On the same machine as Ollama:** `OLLAMA_URL=http://localhost:11434 npm run dev` (from `backend/`).
+- **Anywhere else, including Fly:** use Mistral. In production, `fly secrets set MISTRAL_API_KEY='...'` (this restarts the app).
 
 ### Matching products
 
@@ -104,24 +104,6 @@ The Export button on the recipes page saves every recipe to a JSON file, the one
 ```
 
 Only `name`, and each ingredient's `product`, are required.
-
-### Connecting production to Ollama on the Mac mini
-
-1. Install the connector: `brew install cloudflared`.
-2. In the Cloudflare Zero Trust dashboard, create a tunnel for the Mac mini and run the install command it gives you, so it starts with the machine.
-3. **Before adding a hostname**, create a service token (Access → Service credentials) and a self-hosted Access application for the hostname you'll use, e.g. `ollama.example.com`. Give it one policy, with the action **Service Auth**, that includes that token. Ollama has no login of its own, so without this anyone could use it.
-4. Add the hostname to the tunnel, pointing at `http://localhost:11434`. Under its HTTP settings, set **HTTP Host Header** to `localhost:11434`, as Ollama rejects other host names.
-5. Check it. The first command should be refused or redirected to a login, and the second should list your models:
-   ```
-   curl -i https://ollama.example.com/api/tags
-   curl -H "CF-Access-Client-Id: ..." -H "CF-Access-Client-Secret: ..." https://ollama.example.com/api/tags
-   ```
-6. Set the secrets (this restarts the app):
-   ```
-   fly secrets set OLLAMA_URL='https://ollama.example.com' CF_ACCESS_CLIENT_ID='...' CF_ACCESS_CLIENT_SECRET='...' MISTRAL_API_KEY='...'
-   ```
-
-The Mac mini has to be awake to answer. When it isn't, imports use Mistral.
 
 ## Weather
 

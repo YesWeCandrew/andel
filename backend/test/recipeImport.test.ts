@@ -94,7 +94,7 @@ test('checks and tidies model output', () => {
   assert.throws(() => toRecipeInput({ is_recipe: false }), ImportError)
 })
 
-const ENV_KEYS = ['OLLAMA_URL', 'MISTRAL_API_KEY', 'MISTRAL_URL', 'MISTRAL_MODEL', 'CF_ACCESS_CLIENT_ID', 'CF_ACCESS_CLIENT_SECRET', 'RECIPE_AI_ORDER']
+const ENV_KEYS = ['OLLAMA_URL', 'MISTRAL_API_KEY', 'MISTRAL_URL', 'MISTRAL_MODEL', 'RECIPE_AI_ORDER']
 afterEach(() => ENV_KEYS.forEach((key) => delete process.env[key]))
 
 const REPLY = JSON.stringify({ is_recipe: true, name: 'Soup', description: '', servings: 2, ingredients: ['1 leek'], steps: ['Boil.'] })
@@ -110,10 +110,7 @@ async function withFakeAi(ollamaStatus: number, run: (base: string, requests: { 
     requests.push({ url: request.url!, headers: request.headers, body: JSON.parse(body) })
     if (request.url === '/api/chat') {
       response.writeHead(ollamaStatus)
-      // Split mid-line, as network chunks are.
-      const lines = [REPLY.slice(0, 40), REPLY.slice(40)].map((content) => JSON.stringify({ message: { content } })).join('\n') + '\n{"done":true,"done_reason":"stop"}'
-      response.write(lines.slice(0, 25))
-      setTimeout(() => response.end(lines.slice(25)), 20)
+      response.end(JSON.stringify({ message: { content: REPLY }, done: true, done_reason: 'stop' }))
     } else {
       response.writeHead(200, { 'content-type': 'application/json' })
       response.end(JSON.stringify({ choices: [{ index: 0, finish_reason: mistral.finish, message: { role: 'assistant', content: mistral.content } }] }))
@@ -127,12 +124,12 @@ async function withFakeAi(ollamaStatus: number, run: (base: string, requests: { 
   }
 }
 
-test('uses Ollama first, through Cloudflare Access', async () => {
+test('uses Ollama first', async () => {
   await withFakeAi(200, async (base, requests) => {
-    Object.assign(process.env, { OLLAMA_URL: base, MISTRAL_API_KEY: 'k', MISTRAL_URL: base, CF_ACCESS_CLIENT_ID: 'id', CF_ACCESS_CLIENT_SECRET: 'secret' })
+    Object.assign(process.env, { OLLAMA_URL: base, MISTRAL_API_KEY: 'k', MISTRAL_URL: base })
     assert.equal((await parseRecipeText('soup', () => {})).name, 'Soup')
     assert.deepEqual(requests.map((r) => r.url), ['/api/chat'])
-    assert.equal(requests[0]!.headers['cf-access-client-id'], 'id')
+    assert.equal(requests[0]!.body.model, 'ministral-3:8b')
   })
 })
 
