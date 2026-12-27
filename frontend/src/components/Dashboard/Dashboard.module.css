@@ -34,6 +34,7 @@
 }
 
 .header {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -62,15 +63,16 @@
   color: var(--color-text-muted);
 }
 
-/* Fills the space between the greeting and the clock, even with no weather. */
+/* Centred on the header, so it lines up with the gap between the tiles. */
 .weather {
-  flex: 1;
-  display: flex;
-  justify-content: center;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 .time {
   flex: none;
+  margin-left: auto;
   font-size: var(--text-xl);
   font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
